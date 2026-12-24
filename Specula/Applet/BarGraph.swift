@@ -15,10 +15,11 @@ struct BarGraph: View {
 
     static let height: CGFloat = 130
     private static let lensWidth = 3
-    private static let buttonSize: CGFloat = 24
+    /// The line under the bars, with the space above it.
+    static let captionHeight: CGFloat = 18
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 0) {
             GeometryReader { geometry in
                 Bars(data: data, color: metric.color, secondaryColor: metric.secondaryColor, lens: lens)
                     .overlay(alignment: .topLeading) {
@@ -28,7 +29,7 @@ struct BarGraph: View {
                         PeakBadge(text: data.secondaryPeak(in: lens).map(metric.graphValue), name: metric.graphLegend?.secondary, color: metric.secondaryColor)
                     }
                     .overlay(alignment: .topTrailing) {
-                        if isHovered, lens == nil { LensButton(size: Self.buttonSize) }
+                        if isHovered, lens == nil { GraphButtonLabel(symbol: "binoculars").accessibilityHidden(true) }
                     }
                     .contentShape(.rect)
                     .onContinuousHover { track($0, in: geometry.size) }
@@ -40,6 +41,7 @@ struct BarGraph: View {
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
+            .frame(height: Self.captionHeight, alignment: .bottom)
         }
         .frame(height: Self.height)
     }
@@ -52,7 +54,7 @@ struct BarGraph: View {
             return
         }
         isHovered = true
-        guard lens != nil || location.x >= size.width - Self.buttonSize && location.y <= Self.buttonSize else { return }
+        guard lens != nil || location.x >= size.width - GraphButtonLabel.size && location.y <= GraphButtonLabel.size else { return }
         let bar = Int(location.x / size.width * CGFloat(GraphData.barCount))
         let first = min(max(0, bar - Self.lensWidth / 2), GraphData.barCount - Self.lensWidth)
         let bars = first...first + Self.lensWidth - 1
@@ -60,16 +62,19 @@ struct BarGraph: View {
     }
 }
 
-private struct LensButton: View {
-    let size: CGFloat
+/// A small button in a corner of the graph.
+struct GraphButtonLabel: View {
+    let symbol: String
+
+    static let size: CGFloat = 24
 
     var body: some View {
-        Image(systemName: "binoculars")
+        Image(systemName: symbol)
             .font(.system(size: 11, weight: .medium))
-            .frame(width: size, height: size)
+            .frame(width: Self.size, height: Self.size)
             .background(.background.opacity(0.8), in: .rect(cornerRadius: 6, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.primary.opacity(0.2)) }
-            .accessibilityHidden(true)
+            .contentShape(.rect)
     }
 }
 

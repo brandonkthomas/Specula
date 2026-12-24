@@ -8,48 +8,26 @@ import SpeculaCore
 import SwiftUI
 
 struct AppRow: View {
-    struct Content: Identifiable, Equatable {
-        var id: String
-        var name: String
-        var bundlePath: String?
-        var isSystem: Bool
-        var value: String
-        /// Lengths of the two parts of the bar, relative to the busiest app.
-        var primary: Double
-        var secondary: Double
-
-        static func top(_ count: Int, by metric: AppletMetric, of usages: [AppUsage], includingSystem: Bool) -> [Content] {
-            let apps = usages
-                .filter { (includingSystem || !$0.isSystem) && $0.value(for: metric.appMetric) >= metric.minimumAppValue }
-                .sorted { $0.value(for: metric.appMetric) > $1.value(for: metric.appMetric) }
-                .prefix(count)
-            let highest = apps.first?.value(for: metric.appMetric) ?? 1
-            return apps.map { app in
-                let parts = metric.appParts(app)
-                return Content(id: app.id, name: app.name, bundlePath: app.bundlePath, isSystem: app.isSystem,
-                               value: metric.appValue(app.value(for: metric.appMetric)),
-                               primary: parts.primary / highest, secondary: parts.secondary / highest)
-            }
-        }
-    }
-
     static let height: CGFloat = 20
 
-    let content: Content
-    let color: Color
-    let secondaryColor: Color
+    let app: AppUsage
+    let metric: AppletMetric
+    /// What a full bar stands for.
+    let highest: Double
 
     var body: some View {
+        let parts = metric.appParts(app)
         HStack(spacing: 8) {
-            AppIcon(bundlePath: content.bundlePath, isSystem: content.isSystem)
-            Text(content.name)
+            AppIcon(bundlePath: app.bundlePath, isSystem: app.isSystem)
+            Text(app.name)
                 .lineLimit(1)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(content.value)
+                Text(metric.appValue(app.value(for: metric.appMetric)))
                     .font(.caption)
                     .monospacedDigit()
-                ShareBar(primary: content.primary, secondary: content.secondary, color: color, secondaryColor: secondaryColor)
+                ShareBar(primary: parts.primary / highest, secondary: parts.secondary / highest,
+                         color: metric.color, secondaryColor: metric.secondaryColor)
             }
             .frame(width: 76)
         }
@@ -70,7 +48,7 @@ private struct ShareBar: View {
     var body: some View {
         GeometryReader { geometry in
             // Two slivers at least as wide as they are high, so that small shares stay visible.
-            let first = max(Self.height / 2, geometry.size.width * primary)
+            let first = primary + secondary > 0 ? max(Self.height / 2, geometry.size.width * primary) : 0
             let second = secondary > 0 ? max(Self.height / 2, geometry.size.width * secondary) : 0
             HStack(spacing: 0) {
                 Spacer(minLength: 0)

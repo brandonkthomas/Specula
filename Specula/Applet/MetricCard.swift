@@ -18,6 +18,9 @@ struct MetricCard: View {
 
     /// The bars under the lens, while there is one.
     @State private var lens: ClosedRange<Int>?
+    /// What is being searched for; nil while not searching.
+    @State private var query: String?
+    @State private var isHovered = false
 
     var body: some View {
         let graph = metric.graph(from: recent, endingAt: snapshot.date)
@@ -32,22 +35,59 @@ struct MetricCard: View {
                     .frame(height: BarGraph.height)
             } else {
                 BarGraph(metric: metric, data: graph, lens: $lens)
+                    .overlay(alignment: .bottomTrailing) {
+                        if isHovered, lens == nil, query == nil {
+                            SearchButton { query = "" }
+                                .padding(.bottom, BarGraph.captionHeight)
+                        }
+                    }
             }
             Divider()
             if metric.appStatus(in: snapshot).isBroken {
                 Unavailable()
                     .padding(.vertical, 8)
             } else {
-                AppList(metric: metric, apps: AppRow.Content.top(appCount, by: metric, of: usages, includingSystem: includesSystem), count: appCount)
+                if query != nil {
+                    SearchField(query: Binding { query ?? "" } set: { query = $0 }) { query = nil }
+                }
+                AppList(metric: metric, apps: apps,
+                        visibleCount: query == nil ? appCount : AppList.searchCount,
+                        emptyText: query == nil ? "No activity" : "No results")
             }
         }
         .padding(14)
         .card()
+        .onHover { isHovered = $0 }
+        .background(TypingCatcher(onText: { query = (query ?? "") + $0 }, onEscape: cancelSearch))
+        .onDisappear {
+            query = nil
+            lens = nil
+        }
     }
 
-    private var usages: [AppUsage] {
-        guard let lens else { return snapshot.usages() }
-        return recent.apps.usages(inSpans: Self.spans(of: lens, endingAt: snapshot.date), splittingMacOS: true)
+    private func cancelSearch() -> Bool {
+        guard query != nil else { return false }
+        query = nil
+        return true
+    }
+
+    /// Busiest first: the top few, or when searching every match, busy or not.
+    private var apps: [AppUsage] {
+        // macOS as a whole says little about a moment in the past, and can't be searched.
+        let isSplit = query != nil
+        var usages = lens.map { recent.apps.usages(inSpans: Self.spans(of: $0, endingAt: snapshot.date), splittingMacOS: true) }
+            ?? snapshot.usages(splittingMacOS: isSplit)
+        if !includesSystem { usages.removeAll(where: \.isSystem) }
+        if let query {
+            if !query.isEmpty { usages.removeAll { !$0.name.localizedStandardContains(query) } }
+        } else {
+            usages.removeAll { $0.value(for: metric.appMetric) < metric.minimumAppValue }
+        }
+        usages.sort {
+            let first = $0.value(for: metric.appMetric), second = $1.value(for: metric.appMetric)
+            return first == second ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : first > second
+        }
+        return query == nil ? Array(usages.prefix(appCount)) : usages
     }
 
     // MARK: - Bars and time
@@ -90,7 +130,7 @@ private struct MetricHeadline: View {
 }
 
 /// Shown instead of a zero when macOS gives no figures.
-private struct Unavailable: View {
+struct Unavailable: View {
     var body: some View {
         Label("Unavailable", systemImage: "exclamationmark.triangle")
             .font(.callout)
@@ -99,24 +139,3 @@ private struct Unavailable: View {
     }
 }
 
-private struct AppList: View {
-    let metric: AppletMetric
-    let apps: [AppRow.Content]
-    /// Room is kept for this many, so that the window doesn't change size as apps come and go.
-    let count: Int
-
-    private static let spacing: CGFloat = 10
-
-    var body: some View {
-        VStack(spacing: Self.spacing) {
-            ForEach(apps) { app in
-                AppRow(content: app, color: metric.color, secondaryColor: metric.secondaryColor)
-            }
-            if apps.isEmpty {
-                Text("No activity")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(height: CGFloat(count) * (AppRow.height + Self.spacing) - Self.spacing, alignment: .top)
-    }
-}
