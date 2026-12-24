@@ -11,16 +11,22 @@ struct SettingsView: View {
     let preferences: Preferences
     let loginItem: LoginItem
 
+    /// Set on each tab, or the window takes the tab's name. On the `TabView` it has no effect.
+    private static let title = Text(verbatim: "Specula")
+
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") {
                 GeneralSettings(preferences: preferences, loginItem: loginItem)
+                    .navigationTitle(Self.title)
             }
             Tab("Menu Bar", systemImage: "menubar.rectangle") {
                 MenuBarSettings(model: model, preferences: preferences)
+                    .navigationTitle(Self.title)
             }
             Tab("Applet", systemImage: "rectangle.portrait.topthird.inset.filled") {
                 AppletSettings(preferences: preferences)
+                    .navigationTitle(Self.title)
             }
         }
         .frame(width: 440)
