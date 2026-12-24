@@ -67,7 +67,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// The metric of the part of the item under the pointer, if the applet shows it.
     private func clickedMetric() -> AppletMetric? {
         guard let button = statusItem.button, let window = button.window, let image = button.image, let shownItems else { return nil }
-        // The event's own location isn't always in the button's window.
+        // The event's own location isn't always in the button's window. The pointer isn't either when the
+        // click is VoiceOver's.
+        guard (window.frame.minX...window.frame.maxX).contains(NSEvent.mouseLocation.x) else { return nil }
         let location = button.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
         let x = location.x - (button.bounds.width - image.size.width) / 2
         guard let metric = MenuBarFigures.item(at: x, in: shownItems)?.module.metric else { return nil }

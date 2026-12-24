@@ -59,7 +59,7 @@ struct MetricCard: View {
                 }
                 AppList(metric: metric, apps: apps,
                         visibleCount: query == nil ? appCount : max(appCount, AppList.searchCount),
-                        emptyText: query == nil ? "No activity" : "No results",
+                        emptyText: emptyText,
                         hovered: $hoveredApp)
             }
         }
@@ -74,6 +74,11 @@ struct MetricCard: View {
             query = nil
             lens = nil
         }
+    }
+
+    private var emptyText: LocalizedStringResource {
+        if metric.appStatus(in: snapshot) == .starting { return "Collecting data…" }
+        return query == nil ? "No activity" : "No results"
     }
 
     private func cancelSearch() -> Bool {
