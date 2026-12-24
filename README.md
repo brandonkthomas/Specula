@@ -1,52 +1,75 @@
-# Specula
+<div align="center">
+  <a href="https://github.com/brandonkthomas/Specula">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="Public/AppIcon/AppIcon-macOS-Dark-256.png">
+      <source media="(prefers-color-scheme: light)" srcset="Public/AppIcon/AppIcon-macOS-Default-256.png">
+      <img src="Public/AppIcon/AppIcon-macOS-Default-256.png" alt="Specula icon" width="128" height="128">
+    </picture>
+  </a>
 
-A macOS activity monitor.
+  <h3 align="center">Specula</h3>
 
-- `SpeculaCore/`: a Swift package with everything but the UI. It reads CPU, memory, disk, network,
-  GPU, battery, sensor and per-process figures, groups processes by app, keeps an hour of history and
-  decides when something deserves an alert.
-- `Specula/` and `Specula.xcodeproj`: the app, for macOS 26 and later. It lives in the menu bar; what the
-  item and the window under it show is set in Settings.
+  <p align="center">
+    macOS activity monitor for the menu bar
+    <br />
+    <br />
+    <a href="https://swift.org"><img alt="Swift" src="https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white"></a>
+    <a href="https://developer.apple.com/swiftui/"><img alt="SwiftUI" src="https://img.shields.io/badge/SwiftUI-F05138?logo=swift&logoColor=white"></a>
+    <a href="https://www.apple.com/macos/"><img alt="macOS" src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white"></a>
+  </p>
+</div>
 
-The app must run without App Sandbox, which blocks reading other processes and running `ps` and `nettop`.
+## About the Project
 
-## SpeculaCore
+Specula shows what your Mac is doing, and which apps are doing it, from the menu bar.
 
-```swift
-let history = HistoryStore(url: HistoryStore.defaultURL)
-let alerts = AlertEngine { alert in /* show it */ }
-let sessions = SessionLog()
-sessions.begin()
-sessions.recordTerminationSignals()
+Requires macOS 26.
 
-let monitor = Monitor(recent: history.load(), consumers: [history.record, alerts.evaluate, { _ in sessions.heartbeat() }])
-monitor.observe { snapshot in /* update the UI */ }
-monitor.start()
+Original foundation: [OpenActivity](https://github.com/Ffinnis/OpenActivity) by Roman Potapov (MIT, see [`LICENSE`](LICENSE))
 
-// In applicationWillTerminate:
-monitor.stop()
-history.flush()
-sessions.end("quit")
+### Feature Highlights
+
+- **Six metrics**: CPU, memory, network, disk, GPU and energy, each with a graph and its top apps.
+- **History**: graphs cover the last 1, 5, 15, 30 or 60 minutes. Hover over one to see the figures and top apps at that time.
+- **Menu bar**: choose which figures to show, their order, and a style for each: icon, name, value, bar or graph.
+- **Search**: open the window and type to find an app.
+- **Quit**: quit or force quit an app from its row.
+- **Alerts**: lists apps with sustained high CPU, growing memory, or heavy disk writes or network use, and times when the Mac ran low on memory.
+- **Tiles**: network speed, memory, temperature and fans, free space, battery and system load.
+
+## Screenshots
+
+<div align="center">
+    <img src="Public/Screenshots/Screenshot1.png" alt="Specula CPU tab" width="300">
+    <img src="Public/Screenshots/Screenshot2.png" alt="Specula Network tab" width="300">
+</div>
+
+## Notes
+
+- Specula is not sandboxed because this would prevent reading other processes. It therefore will not / cannot be distributed through the Mac App Store.
+- Processes of root and other users show no disk or energy use, because reading it needs administrator access.
+- History stays on your Mac, in `~/Library/Application Support/Specula`, and is limited to the last hour.
+
+## Build
+
+Requires macOS 26 and Xcode 27.
+
+```bash
+git clone https://github.com/brandonkthomas/Specula.git
 ```
 
-Figures of a reader that fails or hangs are zero, so check `snapshot.status(of:)` before showing them.
-Each reader runs on its own queue and is waited for at most two seconds, so one that hangs doesn't hold
-up the rest. `ProcessControl` acts at once: ask the user first.
+Open `Specula.xcodeproj`, choose your own team under Signing & Capabilities for the `Specula` target, and run the `Specula` scheme.
 
-From `SpeculaCore/`:
+## Internal Structure
 
-- `swift test` runs the tests. Some start real processes and take a few seconds.
-- `swift run -c release specula-probe` prints what the monitor sees and what a sample costs.
+The sampling code is a separate Swift package, documented in [`SpeculaCore/README.md`](SpeculaCore/README.md).
 
-### Limits
-
-- Processes of root and other users have CPU and resident memory only, by way of `ps`. Disk, energy
-  and physical footprint need a privileged helper.
-- `kernel_task` has no figures. `SystemSnapshot.unattributedCPUPercent` is the CPU no process accounts for.
-- CPU time of finished child processes goes to their parent. Their disk and energy use is lost, as is
-  the CPU time of short-lived processes that launchd started.
-
-## Credits
-
-Built on the sampling code of [OpenActivity](https://github.com/Ffinnis/OpenActivity) by Roman Potapov
-(MIT, see `LICENSE`).
+| Folder | Contents |
+|---|---|
+| `Specula/Applet` | The window under the menu bar item: metrics, graph, app list, alerts and tiles |
+| `Specula/MenuBar` | The menu bar item and the panel it opens |
+| `Specula/Model` | App state, preferences, formatting and login item |
+| `Specula/Settings` | The Settings window |
+| `SpeculaCore/Sources/SpeculaCore` | Readers, app grouping, history, alerts and process control |
+| `SpeculaCore/Sources/specula-probe` | Command line tool that prints what the monitor sees |
+| `SpeculaCore/Tests` | Unit tests |
