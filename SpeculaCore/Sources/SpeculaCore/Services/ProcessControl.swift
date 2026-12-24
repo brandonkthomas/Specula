@@ -11,7 +11,7 @@ import AppKit
 public enum ProcessControlError: Error, Equatable {
     /// macOS's own processes and simulator devices can only be stopped one process at a time.
     case groupNotAllowed
-    /// The process is Specula itself or the kernel.
+    /// The process is Specula itself or the kernel, or it isn't known which process was meant.
     case notAllowed
     case alreadyQuit
     case noPermission
@@ -28,49 +28,74 @@ public enum ProcessControl {
     }
 
     /// Quits every process of the app. Force quitting skips the app's own save prompts.
+    /// Throws only if not a single process could be asked.
     public static func quit(_ app: AppGroup, force: Bool) throws(ProcessControlError) {
         guard canQuit(app) else { throw .groupNotAllowed }
         var handled = Set<Int32>()
+        var accepted = false
         if let identifier = app.bundleIdentifier {
             for running in NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
             where running.processIdentifier != getpid() {
                 handled.insert(running.processIdentifier)
-                _ = force ? running.forceTerminate() : running.terminate()
+                if force ? running.forceTerminate() : running.terminate() { accepted = true }
             }
         }
         // Helpers usually exit with their app; signal the rest directly (and everything for command-line tools).
         let remaining = app.processes.filter { !handled.contains($0.pid) }
-        if handled.isEmpty {
-            remaining.forEach { try? signal($0.pid, startTime: $0.startTime, force: force) }
-        } else if force {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                remaining.forEach { try? signal($0.pid, startTime: $0.startTime, force: true) }
+        guard handled.isEmpty else {
+            if force {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    remaining.forEach { try? signal($0.pid, startTime: $0.startTime, force: true) }
+                }
             }
+            if !accepted { throw .refused }
+            return
         }
+        var problem: ProcessControlError?
+        for process in remaining {
+            do {
+                try signal(process.pid, startTime: process.startTime, force: force)
+                accepted = true
+            } catch { problem = problem ?? error }
+        }
+        if !accepted { throw problem ?? .alreadyQuit }
     }
 
     public static func quit(_ process: ProcessSample, force: Bool) throws(ProcessControlError) {
         try signal(process.pid, startTime: process.startTime, force: force)
     }
 
-    /// Stops dev servers: SIGTERM first, SIGKILL for anything still running three seconds later.
+    /// Stops dev servers: SIGTERM first, SIGKILL for anything still running three seconds later. Returns as
+    /// soon as all have exited. Cancelling the task gives up on the second step rather than hurrying it.
     public static func stop(_ processes: [DevProcess]) async {
-        processes.forEach { try? signal($0.pid, startTime: $0.startTime, force: false) }
-        try? await Task.sleep(for: .seconds(3))
-        // The start-time check keeps a pid that was reused meanwhile from being killed.
-        processes.forEach { try? signal($0.pid, startTime: $0.startTime, force: true) }
+        await stop(processes, grace: 3)
     }
 
-    private static func signal(_ pid: Int32, startTime: Date?, force: Bool) throws(ProcessControlError) {
+    static func stop(_ processes: [DevProcess], grace: TimeInterval) async {
+        processes.forEach { try? signal($0.pid, startTime: $0.startTime, force: false) }
+        let deadline = ProcessInfo.processInfo.systemUptime + grace
+        while processes.contains(where: { isRunning($0.pid, startTime: $0.startTime) }) {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                // Checks the start time again, which keeps a pid that was reused meanwhile from being killed.
+                processes.forEach { try? signal($0.pid, startTime: $0.startTime, force: true) }
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
+    /// `send` is replaced in tests.
+    static func signal(_ pid: Int32, startTime: Date?, force: Bool,
+                       send: (Int32, Int32) -> Int32 = { kill($0, $1) }) throws(ProcessControlError) {
         // kill(0) would signal our own process group, and quitting ourselves from a list is never meant.
-        guard pid > 0, pid != getpid() else { throw .notAllowed }
-        guard let started = processStartTime(pid) else { throw .alreadyQuit }
-        if let startTime, abs(started.timeIntervalSince(startTime)) > 0.001 { throw .alreadyQuit }
+        // Without a start time there is no telling whether the pid still belongs to the same process.
+        guard pid > 0, pid != getpid(), let startTime else { throw .notAllowed }
+        guard isRunning(pid, startTime: startTime) else { throw .alreadyQuit }
         if let running = NSRunningApplication(processIdentifier: pid), running.bundleIdentifier != nil {
             guard force ? running.forceTerminate() : running.terminate() else { throw .refused }
             return
         }
-        guard kill(pid, force ? SIGKILL : SIGTERM) != 0 else { return }
+        guard send(pid, force ? SIGKILL : SIGTERM) != 0 else { return }
         switch errno {
         case EPERM: throw .noPermission
         case ESRCH: throw .alreadyQuit
@@ -78,12 +103,19 @@ public enum ProcessControl {
         }
     }
 
-    /// When the process with this pid started, or nil if no such process exists.
+    /// Whether the pid still belongs to the process that started then.
+    private static func isRunning(_ pid: Int32, startTime: Date?) -> Bool {
+        guard let startTime, let started = processStartTime(pid) else { return false }
+        return abs(started.timeIntervalSince(startTime)) < 0.001
+    }
+
+    /// When the process with this pid started, or nil if there is none or it has exited.
     private static func processStartTime(_ pid: Int32) -> Date? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0,
+              Int32(info.kp_proc.p_stat) != SZOMB else { return nil }
         let time = info.kp_proc.p_un.__p_starttime
         return Date(timeIntervalSince1970: (Double(time.tv_sec) * 1e6 + Double(time.tv_usec)) / 1e6)
     }

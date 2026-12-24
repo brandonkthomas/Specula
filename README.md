@@ -28,6 +28,8 @@ history.flush()
 sessions.end("quit")
 ```
 
+`ProcessControl` acts at once: ask the user first.
+
 From `SpeculaCore/`:
 
 - `swift test` runs the tests. Some start real processes and take a few seconds.
