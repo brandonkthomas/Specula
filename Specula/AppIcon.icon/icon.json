@@ -1,0 +1,117 @@
+{
+  "features" : [
+    "refractivity"
+  ],
+  "fill" : {
+    "automatic-gradient" : "display-p3:0.34381,0.38303,0.41062,1.00000"
+  },
+  "groups" : [
+    {
+      "blur-material" : 0.5,
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "automatic-gradient" : "display-p3:0.47199,0.52295,0.55380,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "automatic-gradient" : "display-p3:0.47199,0.52295,0.55380,1.00000"
+              }
+            }
+          ],
+          "hidden" : false,
+          "image-name" : "Untitled-4.png",
+          "name" : "Top",
+          "position" : {
+            "scale" : 0.9,
+            "translation-in-points" : [
+              142.97554347826087,
+              1.0869565217390118
+            ]
+          }
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "automatic-gradient" : "display-p3:0.44352,0.46984,0.48575,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "automatic-gradient" : "display-p3:0.44352,0.46984,0.48575,1.00000"
+              }
+            }
+          ],
+          "image-name" : "Untitled-2 2.png",
+          "name" : "Middle",
+          "position" : {
+            "scale" : 0.75,
+            "translation-in-points" : [
+              -17.024456521739125,
+              1.0869565217390118
+            ]
+          }
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "automatic-gradient" : "gray:0.41648,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "automatic-gradient" : "gray:0.41648,1.00000"
+              }
+            }
+          ],
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "Untitled-1 2.png",
+          "name" : "Bottom",
+          "position" : {
+            "scale" : 0.6,
+            "translation-in-points" : [
+              -140.51032608695647,
+              1.0869565217390118
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "position" : {
+        "scale" : 0.92,
+        "translation-in-points" : [
+          -9,
+          -1
+        ]
+      },
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : true,
+        "strength" : 0.5062890625
+      },
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.4
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
