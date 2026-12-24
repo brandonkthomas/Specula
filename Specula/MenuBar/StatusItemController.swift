@@ -54,11 +54,24 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     // MARK: - Applet
 
     @objc private func toggle() {
+        let clicked = clickedMetric()
         if panel != nil {
-            close()
+            // Another part of the item switches to its metric; the same one closes the applet.
+            if let clicked, clicked != preferences.selectedMetric { preferences.selectedMetric = clicked } else { close() }
         } else if ProcessInfo.processInfo.systemUptime - closedAt > Self.reopenDelay {
+            if let clicked { preferences.selectedMetric = clicked }
             open()
         }
+    }
+
+    /// The metric of the part of the item under the pointer, if the applet shows it.
+    private func clickedMetric() -> AppletMetric? {
+        guard let button = statusItem.button, let window = button.window, let image = button.image, let shownItems else { return nil }
+        // The event's own location isn't always in the button's window.
+        let location = button.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+        let x = location.x - (button.bounds.width - image.size.width) / 2
+        guard let metric = MenuBarFigures.item(at: x, in: shownItems)?.module.metric else { return nil }
+        return preferences.appletMetrics[isVisible: metric] ? metric : nil
     }
 
     private func open() {

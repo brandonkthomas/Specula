@@ -10,11 +10,24 @@ import SwiftUI
 struct MenuBarFigures: View {
     let items: [MenuBarItem]
 
+    private static let spacing: CGFloat = 8
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Self.spacing) {
             ForEach(items) { MenuBarFigure(item: $0) }
         }
         .frame(height: 22)
+    }
+
+    /// The item at a distance from the left edge of the image. Gaps belong to the nearer item, and
+    /// whatever lies beyond either end to the item there.
+    static func item(at x: CGFloat, in items: [MenuBarItem]) -> MenuBarItem? {
+        var end: CGFloat = 0
+        return items.first { item in
+            ImageRenderer(content: MenuBarFigure(item: item)).render { size, _ in end += size.width }
+            defer { end += spacing }
+            return x < end + spacing / 2
+        } ?? items.last
     }
 
     /// A template: macOS colors it to stand out from whatever the wallpaper puts behind the menu bar.

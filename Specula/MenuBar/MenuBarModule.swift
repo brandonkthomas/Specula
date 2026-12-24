@@ -30,7 +30,7 @@ enum MenuBarModule: String, CaseIterable, Identifiable {
     var id: Self { self }
 
     /// The metric of the same name in the applet, which has none for the temperature.
-    private var metric: AppletMetric? { AppletMetric(rawValue: rawValue) }
+    var metric: AppletMetric? { AppletMetric(rawValue: rawValue) }
 
     var title: LocalizedStringResource { metric?.title ?? "Temperature" }
     var symbol: String { metric?.symbol ?? "thermometer.medium" }
