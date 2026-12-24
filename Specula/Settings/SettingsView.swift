@@ -109,29 +109,6 @@ private struct AppletSettings: View {
     }
 }
 
-/// Switches in an order the user can change by dragging.
-private struct ArrangementList<Item: RawRepresentable & CaseIterable & Hashable & Identifiable, Accessory: View>: View where Item.RawValue == String {
-    @Binding var arrangement: Arrangement<Item>
-    let title: (Item) -> LocalizedStringResource
-    let symbol: (Item) -> String
-    @ViewBuilder let accessory: (Item) -> Accessory
-
-    var body: some View {
-        List {
-            ForEach(arrangement.order) { item in
-                HStack {
-                    Toggle(isOn: $arrangement[isVisible: item]) {
-                        Label { Text(title(item)) } icon: { Image(systemName: symbol(item)).frame(width: 20) }
-                    }
-                    Spacer()
-                    accessory(item)
-                }
-            }
-            .onMove { arrangement.move(from: $0, to: $1) }
-        }
-    }
-}
-
 #if DEBUG
 #Preview {
     let preferences = Preferences(defaults: UserDefaults(suiteName: "preview")!)
