@@ -63,7 +63,8 @@ struct MetricCard: View {
                         hovered: $hoveredApp)
             }
         }
-        .padding([.horizontal, .top], 14)
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
         .padding(.bottom, 8)
         .animation(reduceMotion ? nil : .unfold, value: query == nil)
         .card()
@@ -120,7 +121,7 @@ private struct MetricHeadline: View {
     let detail: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.headline)
@@ -135,6 +136,8 @@ private struct MetricHeadline: View {
                 .font(.title2.weight(.semibold))
                 .monospacedDigit()
         }
+        // As far from the graph as from the edge of the card.
+        .padding(.bottom, 4)
         .accessibilityElement(children: .combine)
     }
 }
