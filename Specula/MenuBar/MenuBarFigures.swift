@@ -1,48 +1,11 @@
 //
-//  MenuBarLabel.swift
+//  MenuBarFigures.swift
 //  Specula
 //
-//  The menu bar item. A menu bar extra only takes an image and a text, so the figures are drawn into
-//  one image. It is a template: macOS colors it to stand out from whatever the wallpaper puts behind
-//  the menu bar.
+//  Draws the menu bar item.
 //
 
-import SpeculaCore
 import SwiftUI
-
-struct MenuBarLabel: View {
-    let model: AppModel
-    let preferences: Preferences
-
-    var body: some View {
-        MenuBarImage(items: MenuBarItem.items(for: preferences, snapshot: model.snapshot, recent: model.recent))
-    }
-}
-
-/// Only drawn again when a figure changes.
-private struct MenuBarImage: View {
-    let items: [MenuBarItem]
-
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        if items.isEmpty {
-            Image(systemName: "binoculars.fill")
-                .accessibilityLabel("Specula")
-        } else {
-            Image(nsImage: image)
-                .accessibilityLabel(items.map { "\(String(localized: $0.module.title)) \($0.value)" }.joined(separator: ", "))
-        }
-    }
-
-    private var image: NSImage {
-        let renderer = ImageRenderer(content: MenuBarFigures(items: items))
-        renderer.scale = max(2, displayScale)
-        let image = renderer.nsImage ?? NSImage()
-        image.isTemplate = true
-        return image
-    }
-}
 
 struct MenuBarFigures: View {
     let items: [MenuBarItem]
@@ -52,6 +15,16 @@ struct MenuBarFigures: View {
             ForEach(items) { MenuBarFigure(item: $0) }
         }
         .frame(height: 22)
+    }
+
+    /// A template: macOS colors it to stand out from whatever the wallpaper puts behind the menu bar.
+    static func image(of items: [MenuBarItem], scale: CGFloat) -> NSImage? {
+        guard !items.isEmpty else { return NSImage(systemSymbolName: "binoculars.fill", accessibilityDescription: "Specula") }
+        let renderer = ImageRenderer(content: MenuBarFigures(items: items))
+        renderer.scale = max(2, scale)
+        let image = renderer.nsImage
+        image?.isTemplate = true
+        return image
     }
 }
 
