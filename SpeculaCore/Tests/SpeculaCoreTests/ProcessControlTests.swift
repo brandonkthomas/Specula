@@ -104,6 +104,20 @@ struct ProcessControlTests {
         #expect(process.isRunning)
     }
 
+    @Test func offersToQuitOnlyWhatTheUserMayEnd() {
+        func group(_ id: String, _ processes: [ProcessSample]) -> AppGroup {
+            AppGroup(id: id, name: "test", bundlePath: nil, bundleIdentifier: nil, isSystem: false, processes: processes)
+        }
+        let own = ProcessSample(pid: 99_998, name: "tool", detail: .full), roots = ProcessSample(pid: 99_997, name: "daemon", detail: .basic)
+        #expect(ProcessControl.canQuit(group("a", [roots, own])))
+        #expect(!ProcessControl.canQuit(group("a", [roots])))
+        #expect(!ProcessControl.canQuit(group("a", [ProcessSample(pid: getpid(), name: "me", detail: .full)])))
+        #expect(!ProcessControl.canQuit(group(AppGrouper.systemGroupID, [own])))
+        let session = group("com.apple.loginwindow", [ProcessSample(pid: 99_996, name: "loginwindow", detail: .full)])
+        #expect(!ProcessControl.canQuit(session))
+        #expect(throws: ProcessControlError.groupNotAllowed) { try ProcessControl.quit(session, force: true) }
+    }
+
     @Test func quitsAGroupButNeverMacOSOrASimulator() async throws {
         let (process, sample) = try await start("1")
         defer { process.terminate() }

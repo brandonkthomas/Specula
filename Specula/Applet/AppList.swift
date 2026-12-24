@@ -16,6 +16,17 @@ struct AppList: View {
     let emptyText: LocalizedStringResource
     /// The app under the pointer.
     @Binding var hovered: AppUsage.ID?
+    @Binding var quitting: Quitting?
+    let canQuit: (AppUsage.ID) -> Bool
+    let quit: (_ id: AppUsage.ID, _ force: Bool) -> LocalizedStringResource?
+
+    /// The app the user is being asked about.
+    struct Quitting {
+        var id: AppUsage.ID
+        var problem: LocalizedStringResource?
+        /// The rows as they were. They stay put meanwhile: nothing may slip under the pointer.
+        var order: [AppUsage.ID]
+    }
 
     /// Rows shown at once while searching.
     static let searchCount = 10
@@ -26,10 +37,22 @@ struct AppList: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(apps) { app in
-                    AppRow(app: app, metric: metric, highest: highest, isHighlighted: hovered == app.id)
-                        .onHover { isInside in
-                            if isInside { hovered = app.id } else if hovered == app.id { hovered = nil }
+                    Group {
+                        if let quitting, quitting.id == app.id {
+                            QuitRow(app: app, problem: quitting.problem) { force in
+                                if let problem = quit(app.id, force) { self.quitting?.problem = problem } else { self.quitting = nil }
+                            } cancel: {
+                                self.quitting = nil
+                            }
+                        } else {
+                            let isHovered = hovered == app.id
+                            AppRow(app: app, metric: metric, highest: highest, isHighlighted: isHovered,
+                                   quit: isHovered && canQuit(app.id) ? { quitting = Quitting(id: app.id, order: apps.map(\.id)) } : nil)
                         }
+                    }
+                    .onHover { isInside in
+                        if isInside { hovered = app.id } else if hovered == app.id { hovered = nil }
+                    }
                 }
             }
         }

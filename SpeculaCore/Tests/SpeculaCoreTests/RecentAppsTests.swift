@@ -54,6 +54,13 @@ struct RecentAppsTests {
         #expect(now.usages().count == 2)
     }
 
+    @Test func findsTheProcessesBehindARow() {
+        let now = snapshot(0, [("a", [process("x", cpu: 1)]), (AppGrouper.systemGroupID, [process("mds", cpu: 5), process("mds", cpu: 7), process("cloudd", cpu: 1)])])
+        #expect(now.group(of: "a")?.processes.count == 1)
+        #expect(now.group(of: "macos:mds")?.processes.count == 2)
+        #expect(now.group(of: "macos:gone") == nil)
+    }
+
     @Test func givesTheHistoryOfOneApp() {
         var recent = RecentApps()
         recent.append(snapshot(0, [("a", [process("a", cpu: 30)])]))

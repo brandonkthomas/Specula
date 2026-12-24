@@ -22,15 +22,23 @@ public enum ProcessControlError: Error, Equatable {
 
 @MainActor
 public enum ProcessControl {
-    /// Whether the group can be quit as a whole.
-    public static func canQuit(_ app: AppGroup) -> Bool {
+    /// Whether the group may be quit as a whole. macOS and simulator devices may not, nor what would end
+    /// the user's session.
+    private static func isAllowed(_ app: AppGroup) -> Bool {
         app.id != AppGrouper.systemGroupID && !app.id.hasPrefix(AppGrouper.simulatorDeviceGroupPrefix)
+            && !app.processes.contains { $0.name == "loginwindow" }
+    }
+
+    /// Whether it makes sense to offer quitting the app: it is allowed, and at least one of its processes
+    /// belongs to the user and isn't Specula itself.
+    public static func canQuit(_ app: AppGroup) -> Bool {
+        isAllowed(app) && app.processes.contains { $0.detail == .full && $0.pid != getpid() }
     }
 
     /// Quits every process of the app. Force quitting skips the app's own save prompts.
     /// Throws only if not a single process could be asked.
     public static func quit(_ app: AppGroup, force: Bool) throws(ProcessControlError) {
-        guard canQuit(app) else { throw .groupNotAllowed }
+        guard isAllowed(app) else { throw .groupNotAllowed }
         var handled = Set<Int32>()
         var accepted = false
         if let identifier = app.bundleIdentifier {

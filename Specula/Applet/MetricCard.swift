@@ -15,6 +15,7 @@ struct MetricCard: View {
     let recent: RecentHistory
     let appCount: Int
     let includesSystem: Bool
+    let quit: (_ id: AppUsage.ID, _ force: Bool) -> LocalizedStringResource?
 
     /// The bars under the lens, while there is one.
     @State private var lens: ClosedRange<Int>?
@@ -22,6 +23,7 @@ struct MetricCard: View {
     @State private var query: String?
     @State private var isHovered = false
     @State private var hoveredApp: AppUsage.ID?
+    @State private var quitting: AppList.Quitting?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -60,7 +62,10 @@ struct MetricCard: View {
                 AppList(metric: metric, apps: apps,
                         visibleCount: query == nil ? appCount : max(appCount, AppList.searchCount),
                         emptyText: emptyText,
-                        hovered: $hoveredApp)
+                        hovered: $hoveredApp,
+                        quitting: $quitting,
+                        canQuit: { snapshot.group(of: $0).map(ProcessControl.canQuit) ?? false },
+                        quit: quit)
             }
         }
         .padding(.horizontal, 14)
@@ -69,7 +74,11 @@ struct MetricCard: View {
         .animation(reduceMotion ? nil : .unfold, value: query == nil)
         .card()
         .onHover { isHovered = $0 }
-        .background(TypingCatcher(onText: { query = (query ?? "") + $0 }, onEscape: cancelSearch))
+        .background(TypingCatcher(onText: { query = (query ?? "") + $0 }, onEscape: cancel))
+        .onChange(of: metric) { quitting = nil }
+        .onChange(of: query) { quitting = nil }
+        // The app may quit by itself while the question stands.
+        .onChange(of: quitting.map { snapshot.group(of: $0.id) == nil }) { if $1 == true { quitting = nil } }
         .onDisappear {
             query = nil
             lens = nil
@@ -81,7 +90,12 @@ struct MetricCard: View {
         return query == nil ? "No activity" : "No results"
     }
 
-    private func cancelSearch() -> Bool {
+    /// Escape takes back one thing at a time.
+    private func cancel() -> Bool {
+        if quitting != nil {
+            quitting = nil
+            return true
+        }
         guard query != nil else { return false }
         query = nil
         return true
@@ -96,14 +110,17 @@ struct MetricCard: View {
         if !includesSystem { usages.removeAll(where: \.isSystem) }
         if let query {
             if !query.isEmpty { usages.removeAll { !$0.name.localizedStandardContains(query) } }
-        } else {
+        } else if quitting == nil {
             usages.removeAll { $0.value(for: metric.appMetric) < metric.minimumAppValue }
         }
         usages.sort {
             let first = $0.value(for: metric.appMetric), second = $1.value(for: metric.appMetric)
             return first == second ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : first > second
         }
-        return query == nil ? Array(usages.prefix(appCount)) : usages
+        let listed = query == nil ? Array(usages.prefix(appCount)) : usages
+        guard let quitting else { return listed }
+        let byID = Dictionary(usages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return quitting.order.compactMap { byID[$0] }
     }
 
     // MARK: - Bars and time

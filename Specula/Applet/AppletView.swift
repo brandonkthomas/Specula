@@ -27,7 +27,7 @@ struct AppletView: View {
                                  selected: metric) { preferences.selectedMetric = $0 }
                 }
                 MetricCard(metric: metric, snapshot: snapshot, recent: model.recent,
-                           appCount: preferences.appCount, includesSystem: preferences.showsSystem)
+                           appCount: preferences.appCount, includesSystem: preferences.showsSystem, quit: model.quit)
             }
             if preferences.showsAlerts {
                 AlertsCard(alerts: model.alerts, now: snapshot.date)

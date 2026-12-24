@@ -17,6 +17,8 @@ struct AppRow: View {
     /// What a full bar stands for.
     let highest: Double
     let isHighlighted: Bool
+    /// Asks to quit the app; nil if that isn't possible.
+    let quit: (() -> Void)?
 
     var body: some View {
         let parts = metric.appParts(app)
@@ -24,6 +26,12 @@ struct AppRow: View {
             AppIcon(bundlePath: app.bundlePath, isSystem: app.isSystem)
             Text(app.name)
                 .lineLimit(1)
+            if let quit {
+                Button("Quit \(app.name)", systemImage: "xmark.circle.fill", action: quit)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+            }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(metric.appValue(app.value(for: metric.appMetric)))
@@ -39,6 +47,39 @@ struct AppRow: View {
         .background(.primary.opacity(isHighlighted ? 0.08 : 0), in: .rect(cornerRadius: 7, style: .continuous))
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Takes the place of a row to ask whether to quit its app.
+struct QuitRow: View {
+    let app: AppUsage
+    /// Why it didn't work, once that is known.
+    let problem: LocalizedStringResource?
+    let quit: (_ force: Bool) -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            AppIcon(bundlePath: app.bundlePath, isSystem: app.isSystem)
+            Group {
+                if let problem { Text(problem) } else { Text(app.name) }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 4)
+            Button("Cancel", systemImage: "xmark", action: cancel)
+                .labelStyle(.iconOnly)
+                .help("Cancel")
+            if problem == nil {
+                Button("Force") { quit(true) }
+                    .help("Quits at once. Unsaved changes are lost.")
+                Button("Quit") { quit(false) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, AppRow.overhang)
+        .frame(height: AppRow.height)
+        .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7, style: .continuous))
     }
 }
 

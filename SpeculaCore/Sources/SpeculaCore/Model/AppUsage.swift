@@ -37,8 +37,10 @@ public struct AppUsage: Identifiable, Hashable, Sendable {
         power = group.power
     }
 
+    static func id(ofSystemProcess name: String) -> String { "macos:" + name }
+
     init(systemProcess process: ProcessSample) {
-        id = "macos:" + process.name
+        id = Self.id(ofSystemProcess: process.name)
         name = process.name
         bundlePath = nil
         isSystem = true
@@ -95,6 +97,17 @@ extension SystemSnapshot {
     /// Every app now. `splittingMacOS` lists macOS's own processes separately instead of as one.
     public func usages(splittingMacOS: Bool = false) -> [AppUsage] {
         apps.flatMap { splittingMacOS && $0.isMacOS ? $0.systemProcesses() : [AppUsage($0)] }
+    }
+}
+
+extension SystemSnapshot {
+    /// The processes behind a row of `usages(splittingMacOS:)`, if they are still running.
+    public func group(of id: AppUsage.ID) -> AppGroup? {
+        if let app = apps.first(where: { $0.id == id }) { return app }
+        guard let macOS = apps.first(where: \.isMacOS) else { return nil }
+        let processes = macOS.processes.filter { AppUsage.id(ofSystemProcess: $0.name) == id }
+        guard let first = processes.first else { return nil }
+        return AppGroup(id: id, name: first.name, bundlePath: nil, bundleIdentifier: nil, isSystem: true, processes: processes)
     }
 }
 
