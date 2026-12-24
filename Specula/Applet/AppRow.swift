@@ -59,24 +59,27 @@ struct QuitRow: View {
     let cancel: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        // Icon and name stay exactly as in the row this replaces.
+        HStack(spacing: 8) {
             AppIcon(bundlePath: app.bundlePath, isSystem: app.isSystem)
             Group {
                 if let problem { Text(problem) } else { Text(app.name) }
             }
             .lineLimit(1)
-            Spacer(minLength: 4)
-            Button("Cancel", systemImage: "xmark", action: cancel)
-                .labelStyle(.iconOnly)
-                .help("Cancel")
-            if problem == nil {
-                Button("Force") { quit(true) }
-                    .help("Quits at once. Unsaved changes are lost.")
-                Button("Quit") { quit(false) }
-                    .buttonStyle(.borderedProminent)
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Button("Cancel", systemImage: "xmark", action: cancel)
+                    .labelStyle(.iconOnly)
+                    .help("Cancel")
+                if problem == nil {
+                    Button("Force") { quit(true) }
+                        .help("Quits at once. Unsaved changes are lost.")
+                    Button("Quit") { quit(false) }
+                        .buttonStyle(.borderedProminent)
+                }
             }
+            .controlSize(.small)
         }
-        .controlSize(.small)
         .padding(.horizontal, AppRow.overhang)
         .frame(height: AppRow.height)
         .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7, style: .continuous))
