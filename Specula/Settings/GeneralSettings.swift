@@ -52,10 +52,11 @@ struct GeneralSettings: View {
 
 private struct AppHeader: View {
     var body: some View {
-        VStack(spacing: 4) {
-            Image(nsImage: NSApp.applicationIconImage)
+        VStack(spacing: 8) {
+            // Exports of the app icon. `applicationIconImage` doesn't follow dark mode.
+            Image(.appLogo)
                 .resizable()
-                .frame(width: 80, height: 80)
+                .frame(width: 64, height: 64)
                 .accessibilityHidden(true)
             Text("Specula \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")",
                  comment: "App name and version number")
