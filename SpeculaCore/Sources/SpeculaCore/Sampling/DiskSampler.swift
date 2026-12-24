@@ -9,8 +9,9 @@
 import Foundation
 import IOKit
 
-final class DiskSampler {
-    private static let volumeRefreshInterval: TimeInterval = 30
+/// Mounted volumes. Apart from DiskSampler because asking a failing disk for its free space can hang.
+final class VolumeSampler {
+    private static let refreshInterval: TimeInterval = 30
     private static let resourceKeys: [URLResourceKey] = [
         .volumeTotalCapacityKey,
         .volumeAvailableCapacityKey,
@@ -22,36 +23,25 @@ final class DiskSampler {
     ]
 
     private var volumes: [VolumeInfo] = []
-    private var lastVolumeRefresh: Date?
+    private var lastRefresh: Date?
     private var lastMountCount: Int32 = -1
 
-    /// Registry entry ID → (bytes read, bytes written) at the previous sample.
-    private var previousCounters: [UInt64: (read: UInt64, write: UInt64)] = [:]
-    /// Registry entry ID → whether the driver sits on a disk image or other virtual device.
-    private var virtualDrivers: [UInt64: Bool] = [:]
-    private var previousTime: UInt64?
-    private(set) var status = ReaderStatus.starting
+    var status: ReaderStatus { volumes.isEmpty ? .failed("no readable volumes") : .working }
 
-    init() {}
-
-    func sample() -> DiskStats {
-        refreshVolumesIfNeeded()
-        var stats = DiskStats(volumes: volumes)
-        sampleIO(into: &stats)
-        return stats
+    func sample() -> [VolumeInfo] {
+        refreshIfNeeded()
+        return volumes
     }
 
-    // MARK: - Volumes
-
-    private func refreshVolumesIfNeeded() {
+    private func refreshIfNeeded() {
         let mountCount = getfsstat(nil, 0, MNT_NOWAIT)
         let now = Date()
-        if let last = lastVolumeRefresh,
-           now.timeIntervalSince(last) < Self.volumeRefreshInterval,
+        if let last = lastRefresh,
+           now.timeIntervalSince(last) < Self.refreshInterval,
            mountCount == lastMountCount {
             return
         }
-        lastVolumeRefresh = now
+        lastRefresh = now
         lastMountCount = mountCount
         volumes = Self.enumerateVolumes()
     }
@@ -109,8 +99,22 @@ final class DiskSampler {
         }
         return paths.isEmpty ? ["/"] : paths
     }
+}
 
-    // MARK: - Throughput
+final class DiskSampler {
+    /// Registry entry ID → (bytes read, bytes written) at the previous sample.
+    private var previousCounters: [UInt64: (read: UInt64, write: UInt64)] = [:]
+    /// Registry entry ID → whether the driver sits on a disk image or other virtual device.
+    private var virtualDrivers: [UInt64: Bool] = [:]
+    private var previousTime: UInt64?
+    private(set) var status = ReaderStatus.starting
+
+    /// Throughput only; the volumes come from VolumeSampler.
+    func sample() -> DiskStats {
+        var stats = DiskStats()
+        sampleIO(into: &stats)
+        return stats
+    }
 
     private func sampleIO(into stats: inout DiskStats) {
         var iterator: io_iterator_t = 0

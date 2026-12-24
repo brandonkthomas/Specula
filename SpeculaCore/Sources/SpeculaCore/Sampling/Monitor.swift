@@ -82,10 +82,14 @@ public final class Monitor {
     private var currentInterval: TimeInterval?
     private var wakeObserver: (any NSObjectProtocol)?
 
-    public init(interactiveInterval: TimeInterval = 2, backgroundInterval: TimeInterval = 5, consumers: [Consumer] = []) {
+    public convenience init(interactiveInterval: TimeInterval = 2, backgroundInterval: TimeInterval = 5, consumers: [Consumer] = []) {
+        self.init(interactiveInterval: interactiveInterval, backgroundInterval: backgroundInterval, consumers: consumers, readers: Readers())
+    }
+
+    init(interactiveInterval: TimeInterval, backgroundInterval: TimeInterval, consumers: [Consumer], readers: Readers) {
         self.interactiveInterval = interactiveInterval
         self.backgroundInterval = backgroundInterval
-        sampler = Sampler(consumers: consumers)
+        sampler = Sampler(consumers: consumers, readers: readers)
     }
 
     public func start() {
@@ -93,15 +97,15 @@ public final class Monitor {
         sampler.publish = { [weak self] snapshot in
             DispatchQueue.main.async { self?.receive(snapshot) }
         }
-        sampler.startHelpers()
+        sampler.start()
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [sampler] _ in sampler.sampleNow() }
         currentInterval = wantedInterval
         sampler.schedule(every: wantedInterval)
     }
 
-    /// Stops sampling and the helper process. Returns once a sample in progress has reached the consumers,
-    /// so the app can flush them afterwards.
+    /// Stops sampling and the helper process. No consumer is called after this returns, so the app can flush
+    /// them. Takes no longer than one reader may (two seconds) even if one hangs.
     public func stop() {
         guard currentInterval != nil else { return }
         currentInterval = nil
@@ -163,7 +167,41 @@ public final class Monitor {
     }()
 }
 
-/// Owns the samplers. Everything but the entry points runs on `queue`.
+/// One slot per reader, so that one that hangs affects nothing else.
+struct Readers: Sendable {
+    typealias Slot<Value: Sendable> = ReaderSlot<Void, (value: Value, status: ReaderStatus)>
+    typealias ProcessReading = (samples: [ProcessSample], status: ReaderStatus, hiddenStatus: ReaderStatus)
+
+    var cpu = Slot<CPUStats>("cpu") { let reader = CPUSampler(); return { _ in (reader.sample(), reader.status) } }
+    var memory = Slot<MemoryStats>("memory") { let reader = MemorySampler(); return { _ in (reader.sample(), reader.status) } }
+    var disk = Slot<DiskStats>("disk") { let reader = DiskSampler(); return { _ in (reader.sample(), reader.status) } }
+    var volumes = Slot<[VolumeInfo]>("volumes") { let reader = VolumeSampler(); return { _ in (reader.sample(), reader.status) } }
+    var network = Slot<NetworkStats>("network") { let reader = NetworkSampler(); return { _ in (reader.sample(), reader.status) } }
+    var gpu = Slot<(stats: GPUStats, perProcess: [Int32: Double])>("gpu") {
+        let reader = GPUSampler()
+        return { _ in (reader.sample(), reader.status) }
+    }
+    var battery = Slot<BatteryStats>("battery") { let reader = BatterySampler(); return { _ in (reader.sample(), reader.status) } }
+    var sensors = Slot<SensorStats>("sensors") { let reader = SensorSampler(); return { _ in (reader.sample(), reader.status) } }
+    var peripherals = Slot<[PeripheralBattery]>("peripherals") {
+        let reader = PeripheralBatterySampler()
+        return { _ in (reader.sample(), reader.status) }
+    }
+    var processes = ReaderSlot<Void, ProcessReading>("processes") {
+        let reader = ProcessSampler()
+        return { _ in (reader.sample(), reader.status, reader.hiddenStatus) }
+    }
+    /// Reads app bundles from disk.
+    var grouping = ReaderSlot<[ProcessSample], [AppGroup]>("grouping") { let grouper = AppGrouper(); return { grouper.group($0) } }
+    /// Looks through project folders.
+    var projects = ReaderSlot<(processes: [ProcessSample], date: Date), [DevProject]>("projects") {
+        let detector = ProjectDetector()
+        return { detector.projects(from: $0.processes, now: $0.date) }
+    }
+    var processNetwork = ProcessNetworkSampler(interval: 2)
+}
+
+/// Puts snapshots together. Everything but the entry points runs on `queue`.
 private final class Sampler: @unchecked Sendable {
     /// Two samples closer together than this say little: the rates would be noise.
     private static let minimumGap: TimeInterval = 0.25
@@ -171,33 +209,29 @@ private final class Sampler: @unchecked Sendable {
     /// Set once, before sampling starts.
     var publish: (@Sendable (SystemSnapshot) -> Void)?
     private let consumers: [Monitor.Consumer]
+    private let readers: Readers
     private let queue = DispatchQueue(label: "com.specula.monitor", qos: .utility)
-    private let processNetwork = ProcessNetworkSampler(interval: 2)
-    private var timer: DispatchSourceTimer?
+    private let lock = NSLock()
+    /// Guarded by `lock`. Tells a sample in progress not to start on another reader.
+    private var isStopped = true
 
-    // Created on first use, on `queue`: some (SMC key enumeration in particular) take tens of
-    // milliseconds to set up, which would otherwise stall launch on the main thread.
-    private lazy var cpuSampler = CPUSampler()
-    private lazy var memorySampler = MemorySampler()
-    private lazy var processSampler = ProcessSampler()
-    private lazy var grouper = AppGrouper()
-    private lazy var projectDetector = ProjectDetector()
-    private lazy var diskSampler = DiskSampler()
-    private lazy var networkSampler = NetworkSampler()
-    private lazy var gpuSampler = GPUSampler()
-    private lazy var batterySampler = BatterySampler()
-    private lazy var sensorSampler = SensorSampler()
-    private lazy var peripheralSampler = PeripheralBatterySampler()
+    private var timer: DispatchSourceTimer?
     private lazy var machineName = (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
     private var tick = 0
     private var lastSample: TimeInterval = -.infinity
-    private var lastSensors = SensorStats()
-    private var lastPeripherals: [PeripheralBattery] = []
-    private var peripheralsStatus = ReaderStatus.starting
+    private var lastVolumes: [VolumeInfo] = []
+    private var lastSensors: (value: SensorStats, status: ReaderStatus) = (SensorStats(), .starting)
+    private var lastPeripherals: (value: [PeripheralBattery], status: ReaderStatus) = ([], .starting)
 
-    init(consumers: [Monitor.Consumer]) { self.consumers = consumers }
+    init(consumers: [Monitor.Consumer], readers: Readers) {
+        self.consumers = consumers
+        self.readers = readers
+    }
 
-    func startHelpers() { processNetwork.start() }
+    func start() {
+        lock.withLock { isStopped = false }
+        readers.processNetwork.start()
+    }
 
     func schedule(every interval: TimeInterval) {
         queue.async { [self] in
@@ -213,11 +247,23 @@ private final class Sampler: @unchecked Sendable {
     func sampleNow() { queue.async { self.sample() } }
 
     func stop() {
+        lock.withLock { isStopped = true }
         queue.sync {
             timer?.cancel()
             timer = nil
         }
-        processNetwork.stop()
+        readers.processNetwork.stop()
+    }
+
+    private var isRunning: Bool { lock.withLock { !isStopped } }
+
+    /// The figures and how the reader is doing; `missing` stands in for the figures of one that hangs.
+    private func read<Value>(_ slot: Readers.Slot<Value>, missing: Value) -> (value: Value, status: ReaderStatus) {
+        guard isRunning else { return (missing, .starting) }
+        switch slot.read(()) {
+        case .value(let reading): return reading
+        case .stalled(let since): return (missing, .stalled(since: since))
+        }
     }
 
     private func sample() {
@@ -230,47 +276,66 @@ private final class Sampler: @unchecked Sendable {
         snapshot.date = Date()
         snapshot.uptime = now
         snapshot.machineName = machineName
-        snapshot.cpu = cpuSampler.sample()
-        snapshot.readers[.cpu] = cpuSampler.status
-        snapshot.memory = memorySampler.sample()
-        snapshot.readers[.memory] = memorySampler.status
-        snapshot.disk = diskSampler.sample()
-        snapshot.readers[.disk] = diskSampler.status
-        snapshot.network = networkSampler.sample()
-        snapshot.readers[.network] = networkSampler.status
-        snapshot.battery = batterySampler.sample()
-        snapshot.readers[.battery] = batterySampler.status
-        let gpu = gpuSampler.sample()
-        snapshot.gpu = gpu.stats
-        snapshot.readers[.gpu] = gpuSampler.status
+        (snapshot.cpu, snapshot.readers[.cpu]) = read(readers.cpu, missing: CPUStats())
+        (snapshot.memory, snapshot.readers[.memory]) = read(readers.memory, missing: MemoryStats())
+        (snapshot.disk, snapshot.readers[.disk]) = read(readers.disk, missing: DiskStats())
+        (lastVolumes, snapshot.readers[.volumes]) = read(readers.volumes, missing: lastVolumes)
+        snapshot.disk.volumes = lastVolumes
+        (snapshot.network, snapshot.readers[.network]) = read(readers.network, missing: NetworkStats())
+        (snapshot.battery, snapshot.readers[.battery]) = read(readers.battery, missing: BatteryStats())
+        let gpu = read(readers.gpu, missing: (GPUStats(), [:]))
+        (snapshot.gpu, snapshot.readers[.gpu]) = (gpu.value.stats, gpu.status)
 
         // Temperatures and accessory batteries change slowly.
-        if tick % 2 == 1 { lastSensors = sensorSampler.sample() }
-        if tick % 6 == 1 || peripheralsStatus == .starting { (lastPeripherals, peripheralsStatus) = (peripheralSampler.sample(), peripheralSampler.status) }
-        snapshot.sensors = lastSensors
-        snapshot.peripherals = lastPeripherals
-        snapshot.readers[.sensors] = sensorSampler.status
-        snapshot.readers[.peripherals] = peripheralsStatus
+        if tick % 2 == 1 { lastSensors = read(readers.sensors, missing: SensorStats()) }
+        if tick % 6 == 1 || lastPeripherals.status == .starting { lastPeripherals = read(readers.peripherals, missing: []) }
+        (snapshot.sensors, snapshot.readers[.sensors]) = lastSensors
+        (snapshot.peripherals, snapshot.readers[.peripherals]) = lastPeripherals
 
-        var processes = processSampler.sample()
-        let (network, networkStatus) = processNetwork.sample()
-        snapshot.readers[.processes] = processSampler.status
-        snapshot.readers[.otherUsersProcesses] = processSampler.hiddenStatus
-        snapshot.readers[.processNetwork] = networkStatus
+        addProcesses(to: &snapshot, gpu: gpu.value.perProcess)
+
+        // A sample cut short by stop() is incomplete.
+        guard isRunning else { return }
+        for consumer in consumers { consumer(snapshot) }
+        publish?(snapshot)
+    }
+
+    private func addProcesses(to snapshot: inout SystemSnapshot, gpu: [Int32: Double]) {
+        let network = readers.processNetwork.sample()
+        snapshot.readers[.processNetwork] = network.status
+        guard isRunning else { return }
+
+        var processes: [ProcessSample]
+        switch readers.processes.read(()) {
+        case .stalled(let since):
+            for reader in [Reader.processes, .otherUsersProcesses, .projects] { snapshot.readers[reader] = .stalled(since: since) }
+            return
+        case .value(let reading):
+            processes = reading.samples
+            snapshot.readers[.processes] = reading.status
+            snapshot.readers[.otherUsersProcesses] = reading.hiddenStatus
+        }
         for index in processes.indices {
             let pid = processes[index].pid
-            if let rates = network[pid] {
+            if let rates = network.rates[pid] {
                 processes[index].netInRate = rates.inRate
                 processes[index].netOutRate = rates.outRate
             }
-            if let percent = gpu.perProcess[pid] { processes[index].gpuPercent = percent }
+            if let percent = gpu[pid] { processes[index].gpuPercent = percent }
         }
         snapshot.processCount = processes.count
-        snapshot.apps = grouper.group(processes)
-        snapshot.projects = projectDetector.projects(from: processes, now: snapshot.date)
-        snapshot.readers[.projects] = .working
 
-        for consumer in consumers { consumer(snapshot) }
-        publish?(snapshot)
+        guard isRunning else { return }
+        switch readers.grouping.read(processes) {
+        case .value(let apps): snapshot.apps = apps
+        case .stalled(let since): snapshot.readers[.processes] = .stalled(since: since)
+        }
+        guard isRunning else { return }
+        switch readers.projects.read((processes, snapshot.date)) {
+        case .value(let projects):
+            snapshot.projects = projects
+            snapshot.readers[.projects] = .working
+        case .stalled(let since): snapshot.readers[.projects] = .stalled(since: since)
+        }
     }
 }

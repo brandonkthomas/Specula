@@ -10,7 +10,7 @@ import Foundation
 
 /// The sources a snapshot is put together from.
 public enum Reader: String, CaseIterable, Codable, Sendable {
-    case cpu, memory, disk, network, gpu, battery, sensors, peripherals
+    case cpu, memory, disk, volumes, network, gpu, battery, sensors, peripherals
     /// The process list, and the figures of the user's own processes.
     case processes
     /// CPU and memory of processes of root and other users (`ps`).
@@ -26,12 +26,14 @@ public enum ReaderStatus: Hashable, Sendable {
     case working
     /// macOS refused, or answered with something this version doesn't understand. Retried with every sample.
     case failed(String)
+    /// A reading that began at this time has not returned. Picked up again when it does.
+    case stalled(since: Date)
 
     /// Whether figures are missing because something is wrong, rather than because it is early.
     public var isBroken: Bool {
         switch self {
         case .starting, .working: return false
-        case .failed: return true
+        case .failed, .stalled: return true
         }
     }
 }

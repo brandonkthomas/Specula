@@ -155,6 +155,46 @@ struct MonitorTests {
         #expect(consumed.count == count)
     }
 
+    @Test func aHangingDiskStopsNothingElse() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        var readers = Readers()
+        readers.disk = Readers.Slot<DiskStats>("hanging", timeout: 0.5) { { _ in gate.wait(); return (DiskStats(), .working) } }
+        let monitor = Monitor(interactiveInterval: 0.5, backgroundInterval: 0.5, consumers: [], readers: readers)
+        var observed = 0
+        monitor.observe { _ in observed += 1 }
+        monitor.start()
+        for _ in 0..<100 where observed < 4 { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(observed >= 4)
+        guard case .stalled = monitor.snapshot.status(of: .disk) else { Issue.record("the disk should be stalled"); return }
+        #expect(monitor.snapshot.status(of: .cpu) == .working)
+        #expect(monitor.snapshot.status(of: .processes) == .working)
+        #expect(monitor.snapshot.status(of: .volumes) == .working)
+        #expect(monitor.recent.diskRead.last == nil)
+        #expect(monitor.recent.cpu.last != nil)
+
+        let start = ProcessInfo.processInfo.systemUptime
+        monitor.stop()
+        #expect(ProcessInfo.processInfo.systemUptime - start < 1)
+        gate.signal()
+    }
+
+    @Test func stopsPromptlyWhileEveryReaderHangs() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        var readers = Readers()
+        readers.cpu = Readers.Slot<CPUStats>("hanging1", timeout: 1) { { _ in gate.wait(); return (CPUStats(), .working) } }
+        readers.memory = Readers.Slot<MemoryStats>("hanging2", timeout: 1) { { _ in gate.wait(); return (MemoryStats(), .working) } }
+        readers.disk = Readers.Slot<DiskStats>("hanging3", timeout: 1) { { _ in gate.wait(); return (DiskStats(), .working) } }
+        let consumed = Counter()
+        let monitor = Monitor(interactiveInterval: 0.5, backgroundInterval: 0.5, consumers: [{ _ in consumed.add() }], readers: readers)
+        monitor.start()
+        try await Task.sleep(for: .milliseconds(300))
+        let start = ProcessInfo.processInfo.systemUptime
+        monitor.stop()
+        #expect(ProcessInfo.processInfo.systemUptime - start < 1.5, "one timeout, not one per reader")
+        #expect(consumed.count == 0, "an incomplete sample is not delivered")
+        for _ in 0..<3 { gate.signal() }
+    }
+
     @Test func everyReaderWorksOnThisMac() async throws {
         let monitor = Monitor(interactiveInterval: 0.5, backgroundInterval: 0.5)
         monitor.start()

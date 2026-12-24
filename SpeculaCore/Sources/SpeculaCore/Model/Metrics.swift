@@ -397,7 +397,8 @@ public struct SystemSnapshot: Sendable {
 
     public init() {}
 
-    /// Whether each source worked for this snapshot. Figures of one that is not `.working` are zero or empty.
+    /// Whether each source worked for this snapshot. Figures of one that is not `.working` are zero or empty,
+    /// except for the volumes, which stay as last read.
     public var readers: [Reader: ReaderStatus] = [:]
 
     public func status(of reader: Reader) -> ReaderStatus { readers[reader] ?? .starting }

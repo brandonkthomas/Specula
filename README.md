@@ -28,8 +28,9 @@ history.flush()
 sessions.end("quit")
 ```
 
-Figures of a reader that fails are zero, so check `snapshot.status(of:)` before showing them.
-`ProcessControl` acts at once: ask the user first.
+Figures of a reader that fails or hangs are zero, so check `snapshot.status(of:)` before showing them.
+Each reader runs on its own queue and is waited for at most two seconds, so one that hangs doesn't hold
+up the rest. `ProcessControl` acts at once: ask the user first.
 
 From `SpeculaCore/`:
 

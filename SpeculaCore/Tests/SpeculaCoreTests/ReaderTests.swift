@@ -98,6 +98,39 @@ struct ProcessNetworkSamplerTests {
     }
 }
 
+struct ReaderSlotTests {
+    private final class Gate: @unchecked Sendable {
+        let semaphore = DispatchSemaphore(value: 0)
+        var calls = 0
+    }
+
+    private func value(_ result: ReaderSlot<Int, Int>.Result) -> Int? {
+        if case .value(let value) = result { value } else { nil }
+    }
+
+    @Test func givesUpOnAHangingReaderAndPicksItUpLater() async throws {
+        let gate = Gate()
+        let slot = ReaderSlot<Int, Int>("test", timeout: 0.1) {
+            { input in
+                gate.calls += 1
+                if input == 1 { gate.semaphore.wait() }
+                return input
+            }
+        }
+        #expect(value(slot.read(0)) == 0)
+        #expect(value(slot.read(1)) == nil)
+        let start = ProcessInfo.processInfo.systemUptime
+        for _ in 0..<100 { #expect(value(slot.read(2)) == nil) }
+        #expect(ProcessInfo.processInfo.systemUptime - start < 0.1, "doesn't wait again for a reading that already timed out")
+
+        gate.semaphore.signal()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(value(slot.read(3)) == 1, "the late reading is not lost")
+        #expect(value(slot.read(4)) == 4)
+        #expect(gate.calls == 3)
+    }
+}
+
 struct CoreClusterTests {
     @Test func usesTheNamesMacOSGives() {
         let clusters = CPUSampler.clusters(levels: 2, name: { ["Super", "Performance"][$0] }, cores: { [6, 12][$0] }, total: 18)

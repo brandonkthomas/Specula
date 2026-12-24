@@ -58,7 +58,7 @@ final class HiddenProcessReader: @unchecked Sendable {
         let now = ProcessInfo.processInfo.systemUptime
         let (figures, status, due) = lock.withLock { () -> ([Int32: Usage], ReaderStatus, Bool) in
             if isRunning, now - lastRequest > Self.timeout + 5 {
-                return ([:], .failed("ps has not returned"), false)
+                return ([:], .stalled(since: Date(timeIntervalSinceNow: lastRequest - now)), false)
             }
             let wait = runs < 2 ? warmUp : period
             let due = !isRunning && now - lastRequest >= wait
