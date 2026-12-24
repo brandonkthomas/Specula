@@ -55,7 +55,7 @@ enum AppletTile: String, CaseIterable, Identifiable {
             TileContent(caption: snapshot.disk.rootVolume?.name ?? "", value: snapshot.disk.rootVolume.map { Format.storage($0.free) } ?? "–")
         }
         case .battery: when(.battery) {
-            TileContent(caption: Format.watts(snapshot.battery.systemPower),
+            TileContent(caption: snapshot.battery.hasPowerReading ? Format.watts(snapshot.battery.systemPower) : nil,
                         value: snapshot.battery.isPresent ? Format.percent(snapshot.battery.charge) : "–")
         }
         case .load: when(.cpu) {

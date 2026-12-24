@@ -98,7 +98,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         case .network: Format.rate(snapshot.network.inRate + snapshot.network.outRate)
         case .disk: Format.rate(snapshot.disk.readRate + snapshot.disk.writeRate)
         case .gpu: Format.percent(snapshot.gpu.utilization)
-        case .energy: Format.watts(snapshot.battery.systemPower)
+        case .energy: snapshot.battery.hasPowerReading ? Format.watts(snapshot.battery.systemPower) : nil
         }
     }
 

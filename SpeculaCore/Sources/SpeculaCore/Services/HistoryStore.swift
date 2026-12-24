@@ -772,7 +772,7 @@ private struct Sample {
         netIn = snapshot.network.inRate
         netOut = snapshot.network.outRate
         battery = snapshot.battery.isPresent ? snapshot.battery.charge : nil
-        power = snapshot.battery.isPresent || snapshot.battery.systemPower > 0 ? snapshot.battery.systemPower : nil
+        power = snapshot.battery.hasPowerReading ? snapshot.battery.systemPower : nil
         cpuTemp = snapshot.sensors.cpuTemperature
         apps = []
         apps.reserveCapacity(snapshot.apps.count)

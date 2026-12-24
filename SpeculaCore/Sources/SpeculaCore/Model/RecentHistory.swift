@@ -79,7 +79,7 @@ public struct RecentHistory: Sendable {
         diskWrite.append(value(.disk, snapshot.disk.writeRate), at: date)
         netIn.append(value(.network, snapshot.network.inRate), at: date)
         netOut.append(value(.network, snapshot.network.outRate), at: date)
-        power.append(value(.battery, snapshot.battery.systemPower), at: date)
+        power.append(snapshot.battery.hasPowerReading ? value(.battery, snapshot.battery.systemPower) : nil, at: date)
         battery.append(snapshot.battery.isPresent ? value(.battery, snapshot.battery.charge) : nil, at: date)
         temperature.append(snapshot.sensors.cpuTemperature, at: date)
         apps.append(snapshot)

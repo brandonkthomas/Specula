@@ -312,6 +312,8 @@ public struct BatteryStats: Hashable, Sendable {
     public var temperature: Double?
     /// Watts flowing out of (positive) the battery or the adapter into the system.
     public var systemPower: Double = 0
+    /// A Mac without a battery doesn't report its power draw, which leaves `systemPower` at zero.
+    public var hasPowerReading: Bool { isPresent || systemPower > 0 }
     public var adapterWatts: Double?
     public var condition: String = "Normal"
 }

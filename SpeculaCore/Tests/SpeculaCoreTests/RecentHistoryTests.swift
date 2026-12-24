@@ -2,6 +2,20 @@ import Foundation
 import Testing
 @testable import SpeculaCore
 
+struct RecentHistoryTests {
+    @Test func aMacWithoutABatteryHasNoPowerReadingRatherThanZero() {
+        var history = RecentHistory()
+        var snapshot = SystemSnapshot()
+        snapshot.readers[.battery] = .working
+        history.append(snapshot)
+        #expect(history.power.last == nil)
+        snapshot.battery.isPresent = true
+        snapshot.battery.systemPower = 12
+        history.append(snapshot)
+        #expect(history.power.last == 12)
+    }
+}
+
 struct RecentSeriesTests {
     private func date(_ seconds: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: 1_000 + seconds) }
 
