@@ -3,7 +3,7 @@
 //  Specula
 //
 //  A row of buttons, one of them unfolded to show its name and value: the one under the pointer, or
-//  else the selected one.
+//  else the selected one. Command and a number select the button in that place.
 //
 
 import SwiftUI
@@ -29,10 +29,11 @@ struct MetricPicker: View {
     var body: some View {
         let unfolded = visited ?? selected
         HStack(spacing: 4) {
-            ForEach(items) { item in
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 MetricButton(item: item, isSelected: item.metric == selected, isUnfolded: item.metric == unfolded, isHovered: item.metric == hovered) {
                     select(item.metric)
                 }
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                 .onHover { isInside in
                     if isInside { hovered = item.metric } else if hovered == item.metric { hovered = nil }
                 }
