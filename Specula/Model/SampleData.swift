@@ -36,24 +36,31 @@ extension AppModel {
             snapshot.disk.writeRate = 9_000_000 * burst
             snapshot.gpu.utilization = 0.1 + 0.3 * wave
             snapshot.battery.systemPower = 8 + 10 * wave
+            snapshot.apps = apps(busy: 0.4 + 0.6 * wave)
             recent.append(snapshot)
         }
 
-        func app(_ name: String, _ path: String?, cpu: Double, memory: UInt64, net: Double, isSystem: Bool = false) -> AppGroup {
-            AppGroup(id: name, name: name, bundlePath: path, bundleIdentifier: nil, isSystem: isSystem, processes: [
-                ProcessSample(pid: 1, name: name, cpuPercent: cpu, memory: memory << 20, diskReadRate: net * 2, diskWriteRate: net,
-                              netInRate: net, netOutRate: net / 3, gpuPercent: cpu / 4, power: cpu / 20, detail: .full),
+        snapshot.apps = apps(busy: 1)
+        return AppModel(preferences: preferences, snapshot: snapshot, recent: recent)
+    }
+
+    private static func apps(busy: Double) -> [AppGroup] {
+        func app(_ name: String, _ path: String?, cpu: Double, memory: UInt64, net: Double) -> AppGroup {
+            AppGroup(id: name, name: name, bundlePath: path, bundleIdentifier: nil, isSystem: path == nil && name == "macOS", processes: [
+                ProcessSample(pid: 1, name: name, cpuPercent: cpu * busy, memory: memory << 20, diskReadRate: net * 2 * busy, diskWriteRate: net * busy,
+                              netInRate: net * busy, netOutRate: net / 3 * busy, gpuPercent: cpu / 4 * busy, power: cpu / 20 * busy, detail: .full),
             ])
         }
-        snapshot.apps = [
+        return [
             app("Safari", "/Applications/Safari.app", cpu: 42, memory: 2_936, net: 3_200_000),
-            app("macOS", nil, cpu: 28.9, memory: 7_377, net: 606_000, isSystem: true),
+            app("macOS", nil, cpu: 28.9, memory: 7_377, net: 606_000),
             app("Finder", "/System/Library/CoreServices/Finder.app", cpu: 12.7, memory: 512, net: 0),
             app("Mail", "/System/Applications/Mail.app", cpu: 4.1, memory: 640, net: 29_000),
             app("Music", "/System/Applications/Music.app", cpu: 2.2, memory: 410, net: 19_000),
             app("node", nil, cpu: 1.4, memory: 210, net: 1_200),
+            app("Terminal", "/System/Applications/Utilities/Terminal.app", cpu: 0.9, memory: 180, net: 0),
+            app("Notes", "/System/Applications/Notes.app", cpu: 0.4, memory: 260, net: 1_500),
         ]
-        return AppModel(preferences: preferences, snapshot: snapshot, recent: recent)
     }
 }
 #endif

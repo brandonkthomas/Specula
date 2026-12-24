@@ -18,8 +18,8 @@ struct AppRow: View {
         var primary: Double
         var secondary: Double
 
-        static func top(_ count: Int, by metric: AppletMetric, in snapshot: SystemSnapshot, includingSystem: Bool) -> [Content] {
-            let apps = snapshot.apps
+        static func top(_ count: Int, by metric: AppletMetric, of usages: [AppUsage], includingSystem: Bool) -> [Content] {
+            let apps = usages
                 .filter { (includingSystem || !$0.isSystem) && $0.value(for: metric.appMetric) >= metric.minimumAppValue }
                 .sorted { $0.value(for: metric.appMetric) > $1.value(for: metric.appMetric) }
                 .prefix(count)

@@ -8,18 +8,31 @@ import SwiftUI
 struct BarGraph: View {
     let metric: AppletMetric
     let data: GraphData
+    /// The bars picked out by the pointer.
+    @Binding var lens: ClosedRange<Int>?
+
+    @State private var isHovered = false
 
     static let height: CGFloat = 130
+    private static let lensWidth = 3
+    private static let buttonSize: CGFloat = 24
 
     var body: some View {
         VStack(spacing: 5) {
-            Bars(data: data, color: metric.color, secondaryColor: metric.secondaryColor)
-                .overlay(alignment: .topLeading) {
-                    PeakBadge(text: data.primaryPeak, name: metric.graphLegend?.primary, color: metric.color)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    PeakBadge(text: data.secondaryPeak, name: metric.graphLegend?.secondary, color: metric.secondaryColor)
-                }
+            GeometryReader { geometry in
+                Bars(data: data, color: metric.color, secondaryColor: metric.secondaryColor, lens: lens)
+                    .overlay(alignment: .topLeading) {
+                        PeakBadge(text: data.primaryPeak(in: lens).map(metric.graphValue), name: metric.graphLegend?.primary, color: metric.color)
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        PeakBadge(text: data.secondaryPeak(in: lens).map(metric.graphValue), name: metric.graphLegend?.secondary, color: metric.secondaryColor)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if isHovered, lens == nil { LensButton(size: Self.buttonSize) }
+                    }
+                    .contentShape(.rect)
+                    .onContinuousHover { track($0, in: geometry.size) }
+            }
             HStack {
                 Text("5 minutes ago")
                 Spacer()
@@ -29,6 +42,34 @@ struct BarGraph: View {
             .foregroundStyle(.secondary)
         }
         .frame(height: Self.height)
+    }
+
+    /// The lens starts where the pointer touches the binoculars and follows it until it leaves the graph.
+    private func track(_ phase: HoverPhase, in size: CGSize) {
+        guard case .active(let location) = phase else {
+            isHovered = false
+            lens = nil
+            return
+        }
+        isHovered = true
+        guard lens != nil || location.x >= size.width - Self.buttonSize && location.y <= Self.buttonSize else { return }
+        let bar = Int(location.x / size.width * CGFloat(GraphData.barCount))
+        let first = min(max(0, bar - Self.lensWidth / 2), GraphData.barCount - Self.lensWidth)
+        let bars = first...first + Self.lensWidth - 1
+        if lens != bars { lens = bars }
+    }
+}
+
+private struct LensButton: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: "binoculars")
+            .font(.system(size: 11, weight: .medium))
+            .frame(width: size, height: size)
+            .background(.background.opacity(0.8), in: .rect(cornerRadius: 6, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.primary.opacity(0.2)) }
+            .accessibilityHidden(true)
     }
 }
 
@@ -59,6 +100,7 @@ private struct Bars: View {
     let data: GraphData
     let color: Color
     let secondaryColor: Color
+    let lens: ClosedRange<Int>?
 
     var body: some View {
         Canvas { context, size in
@@ -83,7 +125,7 @@ private struct Bars: View {
 
             for index in 0..<count {
                 let track = CGRect(x: CGFloat(index) * step + (step - barWidth) / 2, y: 0, width: barWidth, height: size.height)
-                context.fill(Path(roundedRect: track, cornerRadius: barWidth / 2), with: .style(.primary.opacity(0.07)))
+                context.fill(Path(roundedRect: track, cornerRadius: barWidth / 2), with: .style(.primary.opacity(lens?.contains(index) == true ? 0.25 : 0.07)))
                 if let path = bar(index, data.primary[index], from: middle - gap, height: middle - gap, upward: true) {
                     context.fill(path, with: .color(color))
                 }
@@ -91,6 +133,13 @@ private struct Bars: View {
                    let path = bar(index, secondary[index], from: middle + gap, height: size.height - middle - gap, upward: false) {
                     context.fill(path, with: .color(secondaryColor))
                 }
+            }
+
+            if let lens {
+                let frame = CGRect(x: CGFloat(lens.lowerBound) * step, y: 0, width: CGFloat(lens.count) * step, height: size.height)
+                    .insetBy(dx: -1, dy: 0)
+                    .intersection(CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1))
+                context.stroke(Path(roundedRect: frame, cornerRadius: 4), with: .color(.accentColor), lineWidth: 2)
             }
         }
         .accessibilityHidden(true)

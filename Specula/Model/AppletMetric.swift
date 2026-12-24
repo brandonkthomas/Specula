@@ -157,7 +157,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
     }
 
     /// An app's figure in the two parts the graph shows.
-    func appParts(_ app: AppGroup) -> (primary: Double, secondary: Double) {
+    func appParts(_ app: AppUsage) -> (primary: Double, secondary: Double) {
         switch self {
         case .network: (app.netInRate, app.netOutRate)
         case .disk: (app.diskReadRate, app.diskWriteRate)
@@ -177,7 +177,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    private func graphValue(_ value: Double) -> String {
+    func graphValue(_ value: Double) -> String {
         switch self {
         case .cpu, .memory, .gpu: Format.percent(value)
         case .network, .disk: Format.rate(value)
@@ -199,11 +199,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         case .gpu: primary = averages(recent.gpu)
         case .energy: primary = averages(recent.power)
         }
-        let highest = primary.compactMap { $0 }.max(), lowest = secondary?.compactMap { $0 }.max()
-        return GraphData(
-            primary: primary, secondary: secondary,
-            scale: max(minimumScale, highest ?? 0, lowest ?? 0),
-            primaryPeak: highest.map(graphValue), secondaryPeak: lowest.map(graphValue))
+        return GraphData(primary: primary, secondary: secondary, minimumScale: minimumScale)
     }
 
     /// What the two halves of the graph mean; nil when there is only one.
@@ -225,7 +221,26 @@ struct GraphData: Equatable {
     var primary: [Double?]
     /// Drawn downward from the middle.
     var secondary: [Double?]?
+    /// The value a bar of full height stands for.
     var scale: Double
-    var primaryPeak: String?
-    var secondaryPeak: String?
+
+    init(primary: [Double?], secondary: [Double?]?, minimumScale: Double) {
+        self.primary = primary
+        self.secondary = secondary
+        scale = max(minimumScale, primary.compactMap { $0 }.max() ?? 0, secondary?.compactMap { $0 }.max() ?? 0)
+    }
+
+    func primaryPeak(in bars: ClosedRange<Int>?) -> Double? { Self.values(primary, in: bars).max() }
+    func secondaryPeak(in bars: ClosedRange<Int>?) -> Double? { secondary.flatMap { Self.values($0, in: bars).max() } }
+
+    /// Both sides together, averaged over the bars.
+    func average(in bars: ClosedRange<Int>) -> Double? {
+        let first = Self.values(primary, in: bars), second = secondary.map { Self.values($0, in: bars) } ?? []
+        guard !first.isEmpty else { return nil }
+        return first.reduce(0, +) / Double(first.count) + (second.isEmpty ? 0 : second.reduce(0, +) / Double(second.count))
+    }
+
+    private static func values(_ values: [Double?], in bars: ClosedRange<Int>?) -> [Double] {
+        (bars.map { Array(values[$0.clamped(to: values.startIndex...max(values.startIndex, values.endIndex - 1))]) } ?? values).compactMap { $0 }
+    }
 }

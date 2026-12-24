@@ -25,15 +25,8 @@ struct AppletView: View {
                 if metrics.count > 1 {
                     MetricPicker(metrics: metrics, selected: metric) { preferences.selectedMetric = $0 }
                 }
-                MetricCard(
-                    metric: metric,
-                    status: metric.systemStatus(in: snapshot),
-                    value: metric.value(in: snapshot),
-                    detail: metric.detail(in: snapshot),
-                    graph: metric.graph(from: model.recent, endingAt: snapshot.date),
-                    appStatus: metric.appStatus(in: snapshot),
-                    apps: AppRow.Content.top(preferences.appCount, by: metric, in: snapshot, includingSystem: preferences.showsSystem),
-                    appCount: preferences.appCount)
+                MetricCard(metric: metric, snapshot: snapshot, recent: model.recent,
+                           appCount: preferences.appCount, includesSystem: preferences.showsSystem)
             }
             if preferences.showsAlerts {
                 AlertsCard(alerts: model.alerts)

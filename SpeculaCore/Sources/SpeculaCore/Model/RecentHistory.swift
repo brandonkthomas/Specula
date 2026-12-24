@@ -64,6 +64,7 @@ public struct RecentHistory: Sendable {
     public private(set) var power = RecentSeries()
     public private(set) var battery = RecentSeries()
     public private(set) var temperature = RecentSeries()
+    public private(set) var apps = RecentApps()
 
     public init() {}
 
@@ -81,5 +82,6 @@ public struct RecentHistory: Sendable {
         power.append(value(.battery, snapshot.battery.systemPower), at: date)
         battery.append(snapshot.battery.isPresent ? value(.battery, snapshot.battery.charge) : nil, at: date)
         temperature.append(snapshot.sensors.cpuTemperature, at: date)
+        apps.append(snapshot)
     }
 }
