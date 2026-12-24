@@ -147,7 +147,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
     // MARK: - Graph
 
     /// The value a bar of full height stands for, at least.
-    private var minimumScale: Double {
+    var minimumScale: Double {
         switch self {
         case .cpu, .gpu: 0.1
         case .memory: 1

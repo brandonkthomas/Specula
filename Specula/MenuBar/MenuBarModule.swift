@@ -90,7 +90,10 @@ enum MenuBarModule: String, CaseIterable, Identifiable {
         if let metric {
             let data = metric.graph(from: recent, endingAt: date)
             let secondary = data.secondary ?? Array(repeating: nil, count: data.primary.count)
-            return zip(data.primary, secondary).suffix(count).map { min(1, (($0 ?? 0) + ($1 ?? 0)) / data.scale) }
+            // Both sides in one bar here, so the scale is that of the sums.
+            let sums = zip(data.primary, secondary).suffix(count).map { ($0 ?? 0) + ($1 ?? 0) }
+            let scale = max(metric.minimumScale, sums.max() ?? 0)
+            return sums.map { $0 / scale }
         }
         // From cool to as hot as these chips get.
         return recent.temperature.averages(count: count, width: RecentApps.spanWidth, endingAt: date).map { value in
