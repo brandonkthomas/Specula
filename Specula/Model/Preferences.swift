@@ -7,20 +7,6 @@ import Foundation
 import Observation
 import SpeculaCore
 
-enum MenuBarStyle: String, CaseIterable, Identifiable {
-    case iconAndValue, stacked, value
-
-    var id: Self { self }
-
-    var title: LocalizedStringResource {
-        switch self {
-        case .iconAndValue: "Icon and value"
-        case .stacked: "Name above value"
-        case .value: "Value only"
-        }
-    }
-}
-
 enum UpdateInterval: Int, CaseIterable, Identifiable {
     case one = 1, two = 2, five = 5
 
@@ -83,8 +69,8 @@ struct Arrangement<Item: RawRepresentable & CaseIterable & Hashable>: Equatable 
 
 @Observable
 final class Preferences {
-    var menuBarMetrics: Arrangement<AppletMetric> { didSet { defaults.set(menuBarMetrics.stored, forKey: "menuBar.metrics") } }
-    var menuBarStyle: MenuBarStyle { didSet { defaults.set(menuBarStyle.rawValue, forKey: "menuBar.style") } }
+    var menuBarModules: Arrangement<MenuBarModule> { didSet { defaults.set(menuBarModules.stored, forKey: "menuBar.metrics") } }
+    private var menuBarStyles: [String: String] { didSet { defaults.set(menuBarStyles, forKey: "menuBar.styles") } }
     var appletMetrics: Arrangement<AppletMetric> { didSet { defaults.set(appletMetrics.stored, forKey: "applet.metrics") } }
     var appletTiles: Arrangement<AppletTile> { didSet { defaults.set(appletTiles.stored, forKey: "applet.tiles") } }
     var appCount: Int { didSet { defaults.set(appCount, forKey: "applet.appCount") } }
@@ -97,6 +83,15 @@ final class Preferences {
 
     static let appCountRange = 3...10
 
+    /// How a module looks in the menu bar.
+    subscript(styleOf module: MenuBarModule) -> MenuBarStyle {
+        get {
+            let style = menuBarStyles[module.rawValue].flatMap(MenuBarStyle.init) ?? .iconAndValue
+            return module.styles.contains(style) ? style : .iconAndValue
+        }
+        set { menuBarStyles[module.rawValue] = newValue.rawValue }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -104,8 +99,8 @@ final class Preferences {
         func arrangement<Item>(_ key: String, _ fallback: Arrangement<Item>) -> Arrangement<Item> {
             Arrangement(stored: defaults.string(forKey: key), defaults: fallback) ?? fallback
         }
-        menuBarMetrics = arrangement("menuBar.metrics", Arrangement(visible: [.cpu, .memory]))
-        menuBarStyle = defaults.string(forKey: "menuBar.style").flatMap(MenuBarStyle.init) ?? .iconAndValue
+        menuBarModules = arrangement("menuBar.metrics", Arrangement(visible: [.cpu, .memory]))
+        menuBarStyles = defaults.dictionary(forKey: "menuBar.styles") as? [String: String] ?? [:]
         appletMetrics = arrangement("applet.metrics", Arrangement(visible: AppletMetric.allCases))
         appletTiles = arrangement("applet.tiles", Arrangement(visible: [.network, .memory, .temperature, .storage]))
         let count = defaults.object(forKey: "applet.appCount") as? Int ?? 5

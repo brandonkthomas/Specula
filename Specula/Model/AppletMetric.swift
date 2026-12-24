@@ -2,7 +2,7 @@
 //  AppletMetric.swift
 //  Specula
 //
-//  What the applet and the menu bar can show, and how: names, colors, figures.
+//  What the applet can show, and how: names, colors, figures.
 //
 
 import SpeculaCore
@@ -21,18 +21,6 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         case .disk: "Disk"
         case .gpu: "GPU"
         case .energy: "Energy"
-        }
-    }
-
-    /// For the menu bar, where every point counts.
-    var shortTitle: LocalizedStringResource {
-        switch self {
-        case .cpu: "CPU"
-        case .memory: "RAM"
-        case .network: "NET"
-        case .disk: "DISK"
-        case .gpu: "GPU"
-        case .energy: "PWR"
         }
     }
 
@@ -111,15 +99,6 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         case .disk: Format.rate(snapshot.disk.readRate + snapshot.disk.writeRate)
         case .gpu: Format.percent(snapshot.gpu.utilization)
         case .energy: Format.watts(snapshot.battery.systemPower)
-        }
-    }
-
-    /// The widest text `value(in:)` usually gives, to keep the menu bar from shifting around.
-    var widestValue: String {
-        switch self {
-        case .cpu, .memory, .gpu: "100%"
-        case .network, .disk: "888 MB/s"
-        case .energy: "88.8 W"
         }
     }
 

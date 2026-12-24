@@ -33,12 +33,16 @@ private struct MenuBarSettings: View {
                 MenuBarPreview(model: model, preferences: preferences)
             }
             Section {
-                Picker("Style", selection: $preferences.menuBarStyle) {
-                    ForEach(MenuBarStyle.allCases) { Text($0.title).tag($0) }
+                ArrangementList(arrangement: $preferences.menuBarModules, title: \.title, symbol: \.symbol) { module in
+                    Picker(selection: $preferences[styleOf: module]) {
+                        ForEach(module.styles) { Text($0.title).tag($0) }
+                    } label: {
+                        Text("Style of \(String(localized: module.title))")
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!preferences.menuBarModules[isVisible: module])
                 }
-            }
-            Section {
-                ArrangementList(arrangement: $preferences.menuBarMetrics, title: \.title, symbol: \.symbol)
             } header: {
                 Text("Figures")
             } footer: {
@@ -55,12 +59,12 @@ private struct MenuBarPreview: View {
     let preferences: Preferences
 
     var body: some View {
-        let items = MenuBarItem.items(for: preferences.menuBarMetrics.visible, in: model.snapshot)
+        let items = MenuBarItem.items(for: preferences, snapshot: model.snapshot, recent: model.recent)
         Group {
             if items.isEmpty {
                 Image(systemName: "binoculars.fill")
             } else {
-                MenuBarFigures(items: items, style: preferences.menuBarStyle)
+                MenuBarFigures(items: items)
             }
         }
         .frame(maxWidth: .infinity)
@@ -75,10 +79,10 @@ private struct AppletSettings: View {
     var body: some View {
         Form {
             Section("Metrics") {
-                ArrangementList(arrangement: $preferences.appletMetrics, title: \.title, symbol: \.symbol)
+                ArrangementList(arrangement: $preferences.appletMetrics, title: \.title, symbol: \.symbol) { _ in EmptyView() }
             }
             Section("Tiles") {
-                ArrangementList(arrangement: $preferences.appletTiles, title: \.title, symbol: \.symbol)
+                ArrangementList(arrangement: $preferences.appletTiles, title: \.title, symbol: \.symbol) { _ in EmptyView() }
             }
             Section {
                 Stepper(value: $preferences.appCount, in: Preferences.appCountRange) {
@@ -105,16 +109,21 @@ private struct AppletSettings: View {
 }
 
 /// Switches in an order the user can change by dragging.
-private struct ArrangementList<Item: RawRepresentable & CaseIterable & Hashable & Identifiable>: View where Item.RawValue == String {
+private struct ArrangementList<Item: RawRepresentable & CaseIterable & Hashable & Identifiable, Accessory: View>: View where Item.RawValue == String {
     @Binding var arrangement: Arrangement<Item>
     let title: (Item) -> LocalizedStringResource
     let symbol: (Item) -> String
+    @ViewBuilder let accessory: (Item) -> Accessory
 
     var body: some View {
         List {
             ForEach(arrangement.order) { item in
-                Toggle(isOn: $arrangement[isVisible: item]) {
-                    Label { Text(title(item)) } icon: { Image(systemName: symbol(item)).frame(width: 20) }
+                HStack {
+                    Toggle(isOn: $arrangement[isVisible: item]) {
+                        Label { Text(title(item)) } icon: { Image(systemName: symbol(item)).frame(width: 20) }
+                    }
+                    Spacer()
+                    accessory(item)
                 }
             }
             .onMove { arrangement.move(from: $0, to: $1) }

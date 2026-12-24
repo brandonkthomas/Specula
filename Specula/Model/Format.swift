@@ -40,6 +40,11 @@ enum Format {
         "\(watts.formatted(.number.precision(.fractionLength(1)))) W"
     }
 
+    /// Without the unit, for the menu bar.
+    static func degrees(_ celsius: Double, in unit: TemperatureUnit) -> String {
+        "\(Int(Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: unit.unit).value.rounded()))°"
+    }
+
     static func temperature(_ celsius: Double, in unit: TemperatureUnit) -> String {
         Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: unit.unit)
             .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0))))

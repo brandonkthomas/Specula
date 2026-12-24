@@ -15,24 +15,13 @@ struct MenuBarLabel: View {
     let preferences: Preferences
 
     var body: some View {
-        MenuBarImage(items: MenuBarItem.items(for: preferences.menuBarMetrics.visible, in: model.snapshot), style: preferences.menuBarStyle)
-    }
-}
-
-struct MenuBarItem: Identifiable, Equatable {
-    var metric: AppletMetric
-    var value: String
-    var id: AppletMetric { metric }
-
-    static func items(for metrics: [AppletMetric], in snapshot: SystemSnapshot) -> [MenuBarItem] {
-        metrics.map { MenuBarItem(metric: $0, value: $0.value(in: snapshot) ?? "–") }
+        MenuBarImage(items: MenuBarItem.items(for: preferences, snapshot: model.snapshot, recent: model.recent))
     }
 }
 
 /// Only drawn again when a figure changes.
 private struct MenuBarImage: View {
     let items: [MenuBarItem]
-    let style: MenuBarStyle
 
     @Environment(\.displayScale) private var displayScale
 
@@ -42,12 +31,12 @@ private struct MenuBarImage: View {
                 .accessibilityLabel("Specula")
         } else {
             Image(nsImage: image)
-                .accessibilityLabel(items.map { "\(String(localized: $0.metric.title)) \($0.value)" }.joined(separator: ", "))
+                .accessibilityLabel(items.map { "\(String(localized: $0.module.title)) \($0.value)" }.joined(separator: ", "))
         }
     }
 
     private var image: NSImage {
-        let renderer = ImageRenderer(content: MenuBarFigures(items: items, style: style))
+        let renderer = ImageRenderer(content: MenuBarFigures(items: items))
         renderer.scale = max(2, displayScale)
         let image = renderer.nsImage ?? NSImage()
         image.isTemplate = true
@@ -57,11 +46,10 @@ private struct MenuBarImage: View {
 
 struct MenuBarFigures: View {
     let items: [MenuBarItem]
-    let style: MenuBarStyle
 
     var body: some View {
-        HStack(spacing: style == .stacked ? 7 : 9) {
-            ForEach(items) { MenuBarFigure(item: $0, style: style) }
+        HStack(spacing: 8) {
+            ForEach(items) { MenuBarFigure(item: $0) }
         }
         .frame(height: 22)
     }
@@ -69,28 +57,110 @@ struct MenuBarFigures: View {
 
 private struct MenuBarFigure: View {
     let item: MenuBarItem
-    let style: MenuBarStyle
 
     var body: some View {
-        switch style {
+        switch item.style {
         case .iconAndValue:
             HStack(spacing: 3) {
-                Image(systemName: item.metric.symbol)
+                Image(systemName: item.module.symbol)
                     .font(.system(size: 12, weight: .medium))
-                SteadyText(text: item.value, widest: item.metric.widestValue)
+                SteadyText(text: item.value, widest: item.module.widestValue)
                     .font(.system(size: 12, weight: .medium))
             }
         case .stacked:
             VStack(spacing: -1) {
-                Text(item.metric.shortTitle)
+                Text(item.module.shortTitle)
                     .font(.system(size: 8, weight: .semibold))
-                SteadyText(text: item.value, widest: item.metric.widestValue, alignment: .center)
+                SteadyText(text: item.value, widest: item.module.widestValue, alignment: .center)
                     .font(.system(size: 11, weight: .medium))
             }
         case .value:
-            SteadyText(text: item.value, widest: item.metric.widestValue)
-                .font(.system(size: 12, weight: .medium))
+            SteadyText(text: item.value, widest: item.module.widestValue)
+                .font(.system(size: 13, weight: .medium))
+        case .bar:
+            HStack(spacing: 2) {
+                UprightTitle(text: item.module.shortTitle)
+                LevelBar(levels: item.levels)
+            }
+        case .graph:
+            HStack(spacing: 2) {
+                UprightTitle(text: item.module.shortTitle)
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(item.value)
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(height: 9)
+                    MiniGraph(values: item.graph)
+                }
+            }
         }
+    }
+}
+
+/// Letters above each other, as wide as one.
+private struct UprightTitle: View {
+    let text: String
+
+    var body: some View {
+        VStack(spacing: -1.5) {
+            ForEach(Array(text.enumerated()), id: \.offset) { Text(String($0.element)) }
+        }
+        .font(.system(size: 7, weight: .bold))
+    }
+}
+
+/// Fills from the bottom. The parts differ in opacity, the only shade a template image has.
+private struct LevelBar: View {
+    let levels: [Double]
+
+    private static let opacities = [1, 0.65, 0.4]
+
+    var body: some View {
+        MenuBarBox {
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    ForEach(Array(levels.enumerated().reversed()), id: \.offset) { level in
+                        Rectangle()
+                            .opacity(Self.opacities[min(level.offset, Self.opacities.count - 1)])
+                            .frame(height: geometry.size.height * level.element)
+                    }
+                }
+            }
+        }
+        .frame(width: 11, height: 18)
+    }
+}
+
+private struct MiniGraph: View {
+    let values: [Double]
+
+    var body: some View {
+        MenuBarBox {
+            GeometryReader { geometry in
+                HStack(alignment: .bottom, spacing: 0.5) {
+                    ForEach(Array(values.enumerated()), id: \.offset) { value in
+                        Rectangle().frame(height: geometry.size.height * value.element)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .frame(width: 32, height: 11)
+    }
+}
+
+private struct MenuBarBox<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        content
+            .padding(1.5)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(lineWidth: 1) }
     }
 }
 
