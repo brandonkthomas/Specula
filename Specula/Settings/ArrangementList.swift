@@ -51,6 +51,8 @@ struct ArrangementList<Item: RawRepresentable & CaseIterable & Hashable & Identi
                 .labelsHidden()
             Label { Text(title(item)) } icon: { Image(systemName: symbol(item)).frame(width: 20) }
                 .accessibilityHidden(true)
+                .contentShape(.rect)
+                .onTapGesture { arrangement[isVisible: item].toggle() }
             Spacer()
             accessory(item)
             Image(systemName: "line.3.horizontal")
