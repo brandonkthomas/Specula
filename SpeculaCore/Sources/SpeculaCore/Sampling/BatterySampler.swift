@@ -95,9 +95,11 @@ final class BatterySampler {
             stats.temperature = Double(centi) / 100
         }
 
+        let millivolts = integer("Voltage"), milliamps = integer("InstantAmperage") ?? integer("Amperage")
         stats.systemPower = Self.systemPower(
             isPluggedIn: stats.isPluggedIn, telemetry: property("PowerTelemetryData") as? [String: Any],
-            millivolts: integer("Voltage"), milliamps: integer("InstantAmperage") ?? integer("Amperage"))
+            millivolts: millivolts, milliamps: milliamps)
+        stats.chargePower = Self.chargePower(isPluggedIn: stats.isPluggedIn, millivolts: millivolts, milliamps: milliamps)
 
         if stats.condition == "Normal", let failure = integer("PermanentFailureStatus"), failure != 0 {
             stats.condition = "Permanent Failure"
@@ -112,6 +114,13 @@ final class BatterySampler {
         }
         guard let millivolts, let milliamps else { return 0 }
         return abs(Double(millivolts) * Double(milliamps)) / 1_000_000
+    }
+
+    /// Watts going into the battery. The current is negative while the battery is being used,
+    /// which also happens on an adapter that is too small.
+    static func chargePower(isPluggedIn: Bool, millivolts: Int?, milliamps: Int?) -> Double {
+        guard isPluggedIn, let millivolts, let milliamps else { return 0 }
+        return max(0, Double(millivolts) * Double(milliamps)) / 1_000_000
     }
 
     private func property(_ key: String) -> Any? {

@@ -38,12 +38,19 @@ private struct TileView: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 30)
-                .background(.primary.opacity(0.08), in: .rect(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                Image(systemName: content.symbol ?? symbol)
+                    .font(.system(size: content.symbolCaption == nil ? 14 : 12))
+                if let caption = content.symbolCaption {
+                    Text(caption)
+                        .font(.system(size: 9, weight: .semibold))
+                        .monospacedDigit()
+                }
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: 30, height: 30)
+            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 8, style: .continuous))
+            .accessibilityHidden(true)
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 1) {
                 if let caption = content.caption {
@@ -64,7 +71,7 @@ private struct TileView: View {
         .help(Text(title))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(title))
-        .accessibilityValue([content.caption, content.value, content.second].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([content.symbolCaption, content.caption, content.value, content.second].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

@@ -312,6 +312,8 @@ public struct BatteryStats: Hashable, Sendable {
     public var temperature: Double?
     /// Watts the Mac uses, without what goes into charging the battery. Zero when unknown.
     public var systemPower: Double = 0
+    /// Watts going into the battery. Zero when it isn't charging.
+    public var chargePower: Double = 0
     /// False on a Mac without a battery, which doesn't report its power draw.
     public var hasPowerReading: Bool { systemPower > 0 }
     public var adapterWatts: Double?

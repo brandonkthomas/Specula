@@ -142,6 +142,13 @@ struct BatterySamplerTests {
         #expect(BatterySampler.systemPower(isPluggedIn: true, telemetry: nil, millivolts: 11_746, milliamps: 7_214) == 0)
     }
 
+    @Test func chargesOnlyWhileCurrentFlowsIntoTheBattery() {
+        #expect(BatterySampler.chargePower(isPluggedIn: true, millivolts: 12_000, milliamps: 7_000) == 84)
+        #expect(BatterySampler.chargePower(isPluggedIn: true, millivolts: 12_000, milliamps: -500) == 0)
+        #expect(BatterySampler.chargePower(isPluggedIn: false, millivolts: 12_000, milliamps: -500) == 0)
+        #expect(BatterySampler.chargePower(isPluggedIn: true, millivolts: nil, milliamps: nil) == 0)
+    }
+
     @Test func onBatteryUsesWhatTheBatteryGives() {
         #expect(BatterySampler.systemPower(isPluggedIn: false, telemetry: nil, millivolts: 12_000, milliamps: -1_000) == 12)
     }

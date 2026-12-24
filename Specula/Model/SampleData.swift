@@ -22,6 +22,7 @@ extension AppModel {
         snapshot.sensors.cpuTemperature = 46
         snapshot.battery.isPresent = true
         snapshot.battery.charge = 0.54
+        snapshot.battery.chargePower = 42.5
 
         let now = Date()
         for second in stride(from: -3_600.0, through: 0, by: 5) {

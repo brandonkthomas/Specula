@@ -66,8 +66,10 @@ enum AppletTile: String, CaseIterable, Identifiable {
             TileContent(caption: snapshot.disk.rootVolume?.name ?? "", value: snapshot.disk.rootVolume.map { Format.storage($0.free) } ?? "–")
         }
         case .battery: when(.battery) {
-            TileContent(caption: snapshot.battery.hasPowerReading ? Format.watts(snapshot.battery.systemPower) : nil,
-                        value: snapshot.battery.isPresent ? Format.percent(snapshot.battery.charge) : "–")
+            guard snapshot.battery.isPresent else { return TileContent(value: "–") }
+            return TileContent(value: snapshot.battery.hasPowerReading ? Format.watts(snapshot.battery.systemPower) : "–", valueSymbol: "arrow.up",
+                               second: Format.watts(snapshot.battery.chargePower), secondSymbol: "arrow.down",
+                               symbol: batterySymbol(snapshot.battery.charge), symbolCaption: Format.percent(snapshot.battery.charge))
         }
         case .load: when(.cpu) {
             TileContent(caption: String(localized: "1 min average"),
@@ -75,6 +77,11 @@ enum AppletTile: String, CaseIterable, Identifiable {
         }
         }
     }
+}
+
+/// The drawing nearest to the charge. There is one for every quarter.
+private func batterySymbol(_ charge: Double) -> String {
+    "battery.\(Int((min(1, max(0, charge)) * 4).rounded()) * 25)percent"
 }
 
 private func fanCaption(_ fans: [FanReading]) -> String {
@@ -89,6 +96,10 @@ struct TileContent: Equatable {
     var valueSymbol: String?
     var second: String?
     var secondSymbol: String?
+    /// Takes the place of the tile's own symbol.
+    var symbol: String?
+    /// Goes under the symbol.
+    var symbolCaption: String?
 }
 
 private extension MemoryPressure {
