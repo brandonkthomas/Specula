@@ -37,7 +37,26 @@ public struct AppUsage: Identifiable, Hashable, Sendable {
         power = group.power
     }
 
-    static func id(ofSystemProcess name: String) -> String { "macos:" + name }
+    private static let systemProcessPrefix = "macos:"
+    static func id(ofSystemProcess name: String) -> String { systemProcessPrefix + name }
+    static func isSystemProcess(_ id: String) -> Bool { id.hasPrefix(systemProcessPrefix) }
+
+    init(id: String, name: String, bundlePath: String?, isSystem: Bool, cpuPercent: Double = 0, memory: Double = 0,
+         diskReadRate: Double = 0, diskWriteRate: Double = 0, netInRate: Double = 0, netOutRate: Double = 0,
+         gpuPercent: Double = 0, power: Double = 0) {
+        self.id = id
+        self.name = name
+        self.bundlePath = bundlePath
+        self.isSystem = isSystem
+        self.cpuPercent = cpuPercent
+        self.memory = memory
+        self.diskReadRate = diskReadRate
+        self.diskWriteRate = diskWriteRate
+        self.netInRate = netInRate
+        self.netOutRate = netOutRate
+        self.gpuPercent = gpuPercent
+        self.power = power
+    }
 
     init(systemProcess process: ProcessSample) {
         id = Self.id(ofSystemProcess: process.name)
@@ -111,111 +130,103 @@ extension SystemSnapshot {
     }
 }
 
-/// What every app did over the last few minutes, in spans of ten seconds.
-public struct RecentApps: Sendable {
-    /// Matches one bar of a five-minute graph with thirty bars.
-    public static let spanWidth: TimeInterval = 10
-    private static let spanCount = Int(RecentSeries.retention / spanWidth)
-
-    private struct Total {
+/// Figures of apps, and of macOS's own processes, times the seconds they held for.
+struct AppSums: TimelineContent {
+    struct Total: Sendable {
         var usage: AppUsage
-        var samples: Int
+        /// How long the app ran.
+        var seconds: TimeInterval
     }
 
-    private struct Span {
-        var index: Int
-        var samples = 0
-        /// Sums, for apps and for macOS's processes.
-        var totals: [String: Total] = [:]
+    /// How long was measured.
+    var seconds: TimeInterval = 0
+    var totals: [AppUsage.ID: Total] = [:]
 
-        mutating func add(_ usage: AppUsage) {
-            if totals[usage.id] == nil {
-                totals[usage.id] = Total(usage: usage, samples: 1)
-            } else {
-                totals[usage.id]!.usage.add(usage)
-                totals[usage.id]!.samples += 1
+    init() {}
+
+    init(_ snapshot: SystemSnapshot, lasting duration: TimeInterval) {
+        seconds = duration
+        for app in snapshot.apps {
+            add(AppUsage(app), lasting: duration)
+            if app.isMacOS { app.systemProcesses().forEach { add($0, lasting: duration) } }
+        }
+    }
+
+    /// Of hundreds of daemons and agents only a few do anything worth looking back at.
+    private mutating func add(_ usage: AppUsage, lasting duration: TimeInterval) {
+        if usage.isNoticeable { totals[usage.id] = Total(usage: usage.multiplied(by: duration), seconds: duration) }
+    }
+
+    mutating func add(_ other: AppSums) {
+        seconds += other.seconds
+        for (id, total) in other.totals {
+            if totals[id] == nil { totals[id] = total } else {
+                totals[id]!.usage.add(total.usage)
+                totals[id]!.seconds += total.seconds
             }
         }
     }
 
-    /// Oldest first; spans without samples are missing.
-    private var spans: [Span] = []
+    func share(_ fraction: Double) -> AppSums {
+        var result = self
+        result.seconds *= fraction
+        result.totals = totals.mapValues { Total(usage: $0.usage.multiplied(by: fraction), seconds: $0.seconds * fraction) }
+        return result
+    }
+
+    /// Averages over all the time measured; memory over the time the app ran.
+    func average(of id: AppUsage.ID) -> AppUsage? {
+        guard seconds > 0, let total = totals[id] else { return nil }
+        var usage = total.usage.multiplied(by: 1 / seconds)
+        usage.memory = total.usage.memory / total.seconds
+        return usage
+    }
+}
+
+/// What every app did over the last hour.
+public struct RecentApps: Sendable {
+    private(set) var timeline = Timeline<AppSums>()
 
     public init() {}
 
-    /// The number of the span a moment falls into; consecutive spans have consecutive numbers.
-    public static func span(at date: Date) -> Int { Int((date.timeIntervalSinceReferenceDate / spanWidth).rounded(.down)) }
+    mutating func append(_ sums: AppSums, from start: TimeInterval, to end: TimeInterval) {
+        timeline.append(sums, from: start, to: end)
+    }
 
-    public static func start(ofSpan index: Int) -> Date { Date(timeIntervalSinceReferenceDate: Double(index) * spanWidth) }
-
-    public mutating func append(_ snapshot: SystemSnapshot) {
-        guard snapshot.status(of: .processes) == .working else { return }
-        let index = Self.span(at: snapshot.date)
-        // The clock was set back: start over rather than mix timelines.
-        if let last = spans.last, last.index > index { spans.removeAll() }
-        if spans.last?.index != index { spans.append(Span(index: index)) }
-        spans.removeAll { $0.index <= index - Self.spanCount }
-
-        let last = spans.count - 1
-        spans[last].samples += 1
-        for app in snapshot.apps {
-            spans[last].add(AppUsage(app))
-            // Of hundreds of daemons only a few do anything worth looking back at.
-            if app.isMacOS { for process in app.systemProcesses() where process.isNoticeable { spans[last].add(process) } }
+    /// Averages over the time between two moments.
+    public func usages(from start: Date, to end: Date, splittingMacOS: Bool = false) -> [AppUsage] {
+        guard start < end, let sums = timeline.content(in: start.timeIntervalSinceReferenceDate..<end.timeIntervalSinceReferenceDate) else { return [] }
+        return sums.totals.keys.compactMap { id in
+            guard splittingMacOS ? id != AppGrouper.systemGroupID : !AppUsage.isSystemProcess(id) else { return nil }
+            return sums.average(of: id)
         }
     }
 
-    /// Averages over the spans; memory over the time the app ran.
-    public func usages(inSpans range: ClosedRange<Int>, splittingMacOS: Bool = false) -> [AppUsage] {
-        var samples = 0
-        var totals: [String: Total] = [:]
-        for span in spans where range.contains(span.index) {
-            samples += span.samples
-            for (id, total) in span.totals {
-                if totals[id] == nil { totals[id] = total } else {
-                    totals[id]!.usage.add(total.usage)
-                    totals[id]!.samples += total.samples
-                }
-            }
+    /// One figure of one app in each of `count` consecutive stretches of `width` seconds, oldest first, the
+    /// last one containing `date`. nil where nothing was sampled; zero where the app did nothing to speak of.
+    public func history(of id: AppUsage.ID, count: Int, width: TimeInterval, endingAt date: Date, value: (AppUsage) -> Double) -> [Double?] {
+        Timeline<AppSums>.starts(count: count, width: width, endingAt: date).map { start in
+            timeline.content(in: start..<start + width).map { $0.average(of: id).map(value) ?? 0 }
         }
-        guard samples > 0 else { return [] }
-        return totals.values.compactMap { total in
-            let usage = total.usage
-            guard splittingMacOS ? usage.id != AppGrouper.systemGroupID : !usage.id.hasPrefix("macos:") else { return nil }
-            return usage.divided(by: Double(samples), memoryBy: Double(total.samples))
-        }
-    }
-
-    /// One figure of one app in each of `count` spans, oldest first, ending with the one `date` is in.
-    /// nil where nothing was sampled; zero where the app did nothing or wasn't running.
-    public func history(of id: String, count: Int, endingAt date: Date, value: (AppUsage) -> Double) -> [Double?] {
-        let newest = Self.span(at: date)
-        var result = [Double?](repeating: nil, count: count)
-        for span in spans {
-            let position = count - 1 - (newest - span.index)
-            guard result.indices.contains(position) else { continue }
-            result[position] = span.totals[id].map { value($0.usage.divided(by: Double(span.samples), memoryBy: Double($0.samples))) } ?? 0
-        }
-        return result
     }
 }
 
 private extension AppUsage {
     var isNoticeable: Bool {
-        cpuPercent >= 0.1 || memory >= 50 * 1_048_576 || diskReadRate + diskWriteRate >= 1_000
-            || netInRate + netOutRate > 0 || gpuPercent >= 0.1 || power >= 0.01
+        cpuPercent >= 0.05 || memory >= 20 * 1_048_576 || diskReadRate + diskWriteRate >= 1_000
+            || netInRate + netOutRate >= 100 || gpuPercent >= 0.05 || power >= 0.01
     }
 
-    func divided(by samples: Double, memoryBy memorySamples: Double) -> AppUsage {
+    func multiplied(by factor: Double) -> AppUsage {
         var result = self
-        result.cpuPercent /= samples
-        result.memory /= memorySamples
-        result.diskReadRate /= samples
-        result.diskWriteRate /= samples
-        result.netInRate /= samples
-        result.netOutRate /= samples
-        result.gpuPercent /= samples
-        result.power /= samples
+        result.cpuPercent *= factor
+        result.memory *= factor
+        result.diskReadRate *= factor
+        result.diskWriteRate *= factor
+        result.netInRate *= factor
+        result.netOutRate *= factor
+        result.gpuPercent *= factor
+        result.power *= factor
         return result
     }
 }

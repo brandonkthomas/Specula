@@ -3,7 +3,8 @@ import Testing
 @testable import SpeculaCore
 
 struct RecentAppsTests {
-    private let start = Date(timeIntervalSinceReferenceDate: 100_000)
+    /// A multiple of a minute, so that stretches of any width start here.
+    private let start = Date(timeIntervalSinceReferenceDate: 120_000)
 
     private func snapshot(_ second: TimeInterval, _ apps: [(id: String, processes: [ProcessSample])]) -> SystemSnapshot {
         var snapshot = SystemSnapshot()
@@ -19,35 +20,36 @@ struct RecentAppsTests {
         ProcessSample(pid: 1, name: name, cpuPercent: cpu, memory: memory)
     }
 
-    @Test func averagesOverTheChosenSpansOnly() throws {
-        var recent = RecentApps()
-        for second in stride(from: 0.0, to: 30, by: 5) {
-            recent.append(snapshot(second, [("a", [process("a", cpu: second < 10 ? 100 : 10)])]))
-        }
-        let first = RecentApps.span(at: start)
-        #expect(recent.usages(inSpans: first...first).first?.cpuPercent == 100)
-        #expect(recent.usages(inSpans: first...first + 2).first?.cpuPercent == 40)
-        #expect(recent.usages(inSpans: first + 5...first + 8).isEmpty)
+    private func at(_ second: TimeInterval) -> Date { start.addingTimeInterval(second) }
+
+    private func recorded(_ snapshots: [SystemSnapshot]) -> RecentApps {
+        var history = RecentHistory()
+        snapshots.forEach { history.append($0) }
+        return history.apps
+    }
+
+    @Test func averagesOverTheChosenTimeOnly() {
+        // Samples stand for the five seconds before them.
+        let recent = recorded(stride(from: 5.0, through: 30, by: 5).map { snapshot($0, [("a", [process("a", cpu: $0 <= 10 ? 100 : 10)])]) })
+        #expect(recent.usages(from: at(0), to: at(10)).first?.cpuPercent == 100)
+        #expect(recent.usages(from: at(0), to: at(30)).first?.cpuPercent == 40)
+        #expect(recent.usages(from: at(8), to: at(12)).first?.cpuPercent == 55)
+        #expect(recent.usages(from: at(50), to: at(80)).isEmpty)
     }
 
     @Test func anAppThatRanForAWhileCountsAsIdleTheRestButKeepsItsMemory() throws {
-        var recent = RecentApps()
-        recent.append(snapshot(0, [("a", [process("a", cpu: 80, memory: 1_000)])]))
-        recent.append(snapshot(5, []))
-        let span = RecentApps.span(at: start)
-        let usage = try #require(recent.usages(inSpans: span...span).first)
+        let recent = recorded([snapshot(5, [("a", [process("a", cpu: 80, memory: 100 << 20)])]), snapshot(10, [])])
+        let usage = try #require(recent.usages(from: at(0), to: at(10)).first)
         #expect(usage.cpuPercent == 40)
-        #expect(usage.memory == 1_000)
+        #expect(usage.memory == 104_857_600)
     }
 
     @Test func splitsMacOSIntoItsProcesses() {
         let macOS = [process("mds", cpu: 5), process("mds", cpu: 7), process("idled", cpu: 0), process("cloudd", cpu: 1)]
-        let now = snapshot(0, [("a", [process("a", cpu: 1)]), (AppGrouper.systemGroupID, macOS)])
-        var recent = RecentApps()
-        recent.append(now)
-        let span = RecentApps.span(at: start)
-        #expect(Set(recent.usages(inSpans: span...span).map(\.id)) == ["a", AppGrouper.systemGroupID])
-        let split = recent.usages(inSpans: span...span, splittingMacOS: true)
+        let now = snapshot(5, [("a", [process("a", cpu: 1)]), (AppGrouper.systemGroupID, macOS)])
+        let recent = recorded([now])
+        #expect(Set(recent.usages(from: at(0), to: at(5)).map(\.id)) == ["a", AppGrouper.systemGroupID])
+        let split = recent.usages(from: at(0), to: at(5), splittingMacOS: true)
         #expect(Set(split.map(\.id)) == ["a", "macos:mds", "macos:cloudd"])
         #expect(split.first { $0.name == "mds" }?.cpuPercent == 12)
         #expect(now.usages(splittingMacOS: true).count == 4)
@@ -62,18 +64,17 @@ struct RecentAppsTests {
     }
 
     @Test func givesTheHistoryOfOneApp() {
-        var recent = RecentApps()
-        recent.append(snapshot(0, [("a", [process("a", cpu: 30)])]))
-        recent.append(snapshot(20, []))
-        let history = recent.history(of: "a", count: 4, endingAt: start.addingTimeInterval(20)) { $0.cpuPercent }
-        #expect(history == [nil, 30, nil, 0])
+        let recent = recorded([snapshot(5, [("a", [process("a", cpu: 30)])]), snapshot(25, [])])
+        #expect(recent.history(of: "a", count: 4, width: 10, endingAt: at(29)) { $0.cpuPercent } == [nil, 30, nil, 0])
     }
 
-    @Test func forgetsWhatIsOld() {
-        var recent = RecentApps()
-        for second in stride(from: 0.0, to: 2_000, by: 10) { recent.append(snapshot(second, [("a", [process("a", cpu: 1)])])) }
-        let span = RecentApps.span(at: start)
-        #expect(recent.usages(inSpans: span...span + 100).isEmpty)
-        #expect(!recent.usages(inSpans: span + 199...span + 199).isEmpty)
+    @Test func keepsAnHourInFewSteps() throws {
+        let recent = recorded(stride(from: 2.0, through: 5_400, by: 2).map { snapshot($0, [("a", [process("a", cpu: $0 <= 3_600 ? 10 : 30)])]) })
+        #expect(recent.timeline.spans.count < 160)
+        let hour = recent.history(of: "a", count: 30, width: 120, endingAt: at(5_399)) { $0.cpuPercent }
+        #expect(hour.allSatisfy { $0 != nil })
+        #expect(abs(try #require(hour[5]) - 10) < 0.001)
+        #expect(abs(try #require(hour[20]) - 30) < 0.001)
+        #expect(recent.usages(from: at(0), to: at(1_500)).isEmpty)
     }
 }

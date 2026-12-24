@@ -164,27 +164,27 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    func graph(from recent: RecentHistory, endingAt date: Date) -> GraphData {
-        func averages(_ series: RecentSeries) -> [Double?] {
-            series.averages(count: GraphData.barCount, width: GraphData.span / Double(GraphData.barCount), endingAt: date)
+    func graph(from recent: RecentHistory, range: GraphRange, endingAt date: Date) -> GraphData {
+        func averages(_ figure: RecentFigure) -> [Double?] {
+            recent.averages(of: figure, count: GraphRange.barCount, width: range.barWidth, endingAt: date)
         }
         let primary: [Double?]
         var secondary: [Double?]?
         switch self {
-        case .cpu: (primary, secondary) = (averages(recent.cpuUser), averages(recent.cpuSystem))
-        case .memory: primary = averages(recent.memory)
-        case .network: (primary, secondary) = (averages(recent.netIn), averages(recent.netOut))
-        case .disk: (primary, secondary) = (averages(recent.diskRead), averages(recent.diskWrite))
-        case .gpu: primary = averages(recent.gpu)
-        case .energy: primary = averages(recent.power)
+        case .cpu: (primary, secondary) = (averages(.cpuUser), averages(.cpuSystem))
+        case .memory: primary = averages(.memory)
+        case .network: (primary, secondary) = (averages(.netIn), averages(.netOut))
+        case .disk: (primary, secondary) = (averages(.diskRead), averages(.diskWrite))
+        case .gpu: primary = averages(.gpu)
+        case .energy: primary = averages(.power)
         }
         return GraphData(primary: primary, secondary: secondary, minimumScale: minimumScale)
     }
 
     /// The same for one app, in the units of the app list.
-    func graph(ofApp id: AppUsage.ID, from recent: RecentHistory, endingAt date: Date) -> GraphData {
+    func graph(ofApp id: AppUsage.ID, from recent: RecentHistory, range: GraphRange, endingAt date: Date) -> GraphData {
         func history(_ value: (AppUsage) -> Double) -> [Double?] {
-            recent.apps.history(of: id, count: GraphData.barCount, endingAt: date, value: value)
+            recent.apps.history(of: id, count: GraphRange.barCount, width: range.barWidth, endingAt: date, value: value)
         }
         let minimumScale: Double = switch self {
         case .cpu, .gpu: 10
@@ -195,7 +195,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         // A graph with two sides keeps them, though an app's CPU time isn't told apart.
         let secondary: [Double?]? = switch self {
         case .network, .disk: history { appParts($0).secondary }
-        case .cpu: Array(repeating: nil, count: GraphData.barCount)
+        case .cpu: Array(repeating: nil, count: GraphRange.barCount)
         case .memory, .gpu, .energy: nil
         }
         return GraphData(primary: history { appParts($0).primary }, secondary: secondary, minimumScale: minimumScale)
@@ -213,9 +213,6 @@ enum AppletMetric: String, CaseIterable, Identifiable {
 }
 
 struct GraphData: Equatable {
-    static let barCount = 30
-    static let span: TimeInterval = 5 * 60
-
     /// Oldest first; nil where nothing was measured.
     var primary: [Double?]
     /// Drawn downward from the middle.

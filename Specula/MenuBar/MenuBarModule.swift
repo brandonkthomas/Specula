@@ -88,7 +88,7 @@ enum MenuBarModule: String, CaseIterable, Identifiable {
     func graph(from recent: RecentHistory, endingAt date: Date) -> [Double] {
         let count = MenuBarItem.graphCount
         if let metric {
-            let data = metric.graph(from: recent, endingAt: date)
+            let data = metric.graph(from: recent, range: .fiveMinutes, endingAt: date)
             let secondary = data.secondary ?? Array(repeating: nil, count: data.primary.count)
             // Both sides in one bar here, so the scale is that of the sums.
             let sums = zip(data.primary, secondary).suffix(count).map { ($0 ?? 0) + ($1 ?? 0) }
@@ -96,7 +96,7 @@ enum MenuBarModule: String, CaseIterable, Identifiable {
             return sums.map { $0 / scale }
         }
         // From cool to as hot as these chips get.
-        return recent.temperature.averages(count: count, width: RecentApps.spanWidth, endingAt: date).map { value in
+        return recent.averages(of: .temperature, count: count, width: GraphRange.fiveMinutes.barWidth, endingAt: date).map { value in
             value.map { min(1, max(0, ($0 - 20) / 90)) } ?? 0
         }
     }

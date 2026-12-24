@@ -3,7 +3,7 @@
 A macOS activity monitor.
 
 - `SpeculaCore/`: a Swift package with everything but the UI. It reads CPU, memory, disk, network,
-  GPU, battery, sensor and per-process figures, groups processes by app, keeps 30 days of history and
+  GPU, battery, sensor and per-process figures, groups processes by app, keeps an hour of history and
   decides when something deserves an alert.
 - `Specula/` and `Specula.xcodeproj`: the app, for macOS 26 and later. It lives in the menu bar; what the
   item and the window under it show is set in Settings.
@@ -19,7 +19,7 @@ let sessions = SessionLog()
 sessions.begin()
 sessions.recordTerminationSignals()
 
-let monitor = Monitor(consumers: [history.record, alerts.evaluate, { _ in sessions.heartbeat() }])
+let monitor = Monitor(recent: history.load(), consumers: [history.record, alerts.evaluate, { _ in sessions.heartbeat() }])
 monitor.observe { snapshot in /* update the UI */ }
 monitor.start()
 

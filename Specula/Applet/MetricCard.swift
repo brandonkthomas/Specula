@@ -2,7 +2,7 @@
 //  MetricCard.swift
 //  Specula
 //
-//  The main card: headline, graph of the last five minutes, busiest apps. A lens over the graph
+//  The main card: headline, graph of the last minutes, busiest apps. A lens over the graph
 //  narrows all of it down to a few bars.
 //
 
@@ -15,6 +15,7 @@ struct MetricCard: View {
     let recent: RecentHistory
     let appCount: Int
     let includesSystem: Bool
+    @Binding var range: GraphRange
     let quit: (_ id: AppUsage.ID, _ force: Bool) -> LocalizedStringResource?
 
     /// The bars under the lens, while there is one.
@@ -27,13 +28,13 @@ struct MetricCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let graph = metric.graph(from: recent, endingAt: snapshot.date)
+        let graph = metric.graph(from: recent, range: range, endingAt: snapshot.date)
         let apps = apps
         // It may have left the list from under the pointer.
         let app = hoveredApp.flatMap { id in apps.contains { $0.id == id } ? id : nil }
         VStack(spacing: 8) {
             if let lens {
-                MetricHeadline(title: metric.title, value: graph.average(in: lens).map(metric.graphValue), detail: Self.interval(of: lens, endingAt: snapshot.date))
+                MetricHeadline(title: metric.title, value: graph.average(in: lens).map(metric.graphValue), detail: intervalText(of: lens))
             } else {
                 MetricHeadline(title: metric.title, value: metric.value(in: snapshot), detail: metric.detail(in: snapshot))
             }
@@ -41,8 +42,8 @@ struct MetricCard: View {
                 Unavailable()
                     .frame(height: BarGraph.height)
             } else {
-                BarGraph(metric: metric, data: app.map { metric.graph(ofApp: $0, from: recent, endingAt: snapshot.date) } ?? graph,
-                         isOfApp: app != nil, lens: $lens)
+                BarGraph(metric: metric, data: app.map { metric.graph(ofApp: $0, from: recent, range: range, endingAt: snapshot.date) } ?? graph,
+                         isOfApp: app != nil, lens: $lens, range: $range)
                     .overlay(alignment: .bottomTrailing) {
                         if isHovered, lens == nil, query == nil {
                             SearchButton { query = "" }
@@ -105,7 +106,10 @@ struct MetricCard: View {
     private var apps: [AppUsage] {
         // macOS as a whole says little about a moment in the past, and can't be searched.
         let isSplit = query != nil
-        var usages = lens.map { recent.apps.usages(inSpans: Self.spans(of: $0, endingAt: snapshot.date), splittingMacOS: true) }
+        var usages = lens.map { bars in
+            let interval = range.interval(of: bars, endingAt: snapshot.date)
+            return recent.apps.usages(from: interval.lowerBound, to: interval.upperBound, splittingMacOS: true)
+        }
             ?? snapshot.usages(splittingMacOS: isSplit)
         if !includesSystem { usages.removeAll(where: \.isSystem) }
         if let query {
@@ -123,17 +127,11 @@ struct MetricCard: View {
         return quitting.order.compactMap { byID[$0] }
     }
 
-    // MARK: - Bars and time
-
-    private static func spans(of bars: ClosedRange<Int>, endingAt date: Date) -> ClosedRange<Int> {
-        let first = RecentApps.span(at: date) - (GraphData.barCount - 1)
-        return first + bars.lowerBound...first + bars.upperBound
-    }
-
-    private static func interval(of bars: ClosedRange<Int>, endingAt date: Date) -> String {
-        let spans = spans(of: bars, endingAt: date)
-        return (RecentApps.start(ofSpan: spans.lowerBound)..<RecentApps.start(ofSpan: spans.upperBound + 1))
-            .formatted(.interval.hour().minute().second())
+    /// "10:44:10 – 10:44:40 PM"; without the seconds where bars are minutes wide.
+    private func intervalText(of bars: ClosedRange<Int>) -> String {
+        let interval = range.interval(of: bars, endingAt: snapshot.date)
+        let style = Date.IntervalFormatStyle.interval.hour().minute()
+        return interval.formatted(range.barWidth < 60 ? style.second() : style)
     }
 }
 

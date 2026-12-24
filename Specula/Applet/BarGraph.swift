@@ -12,6 +12,7 @@ struct BarGraph: View {
     let isOfApp: Bool
     /// The bars picked out by the pointer.
     @Binding var lens: ClosedRange<Int>?
+    @Binding var range: GraphRange
 
     @State private var isHovered = false
 
@@ -36,14 +37,8 @@ struct BarGraph: View {
                     .contentShape(.rect)
                     .onContinuousHover { track($0, in: geometry.size) }
             }
-            HStack {
-                Text("5 minutes ago")
-                Spacer()
-                Text("now")
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .frame(height: Self.captionHeight, alignment: .bottom)
+            RangePicker(range: $range)
+                .frame(height: Self.captionHeight, alignment: .bottom)
         }
         .frame(height: Self.height)
     }
@@ -63,8 +58,8 @@ struct BarGraph: View {
         }
         isHovered = true
         guard lens != nil || location.x >= size.width - GraphButtonLabel.size && location.y <= GraphButtonLabel.size else { return }
-        let bar = Int(location.x / size.width * CGFloat(GraphData.barCount))
-        let first = min(max(0, bar - Self.lensWidth / 2), GraphData.barCount - Self.lensWidth)
+        let bar = Int(location.x / size.width * CGFloat(GraphRange.barCount))
+        let first = min(max(0, bar - Self.lensWidth / 2), GraphRange.barCount - Self.lensWidth)
         let bars = first...first + Self.lensWidth - 1
         if lens != bars { lens = bars }
     }

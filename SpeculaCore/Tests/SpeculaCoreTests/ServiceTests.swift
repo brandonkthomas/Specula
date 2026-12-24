@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import SpeculaCore
 
@@ -17,49 +18,90 @@ private func snapshot(at time: TimeInterval, cpu: Double = 0, memory: UInt64 = 0
 }
 
 struct HistoryStoreTests {
-    @Test func keepsTotalsAcrossALaunch() {
+    private let now = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 + 30)
+
+    private func working(_ secondsAgo: TimeInterval, cpu: Double = 0, netIn: Double = 0) -> SystemSnapshot {
+        var sample = snapshot(at: now.timeIntervalSince1970 - secondsAgo, cpu: cpu, memory: 100 << 20, netIn: netIn)
+        for reader in Reader.allCases { sample.readers[reader] = .working }
+        sample.cpu.user = cpu / 100
+        return sample
+    }
+
+    private func averages(_ history: RecentHistory, _ figure: RecentFigure) -> [Double?] {
+        history.averages(of: figure, count: 60, width: 60, endingAt: now)
+    }
+
+    @Test func restoresTheLastHourAfterARelaunch() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("history.sqlite")
-        let start = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 - 600
-
         var store: HistoryStore? = HistoryStore(url: url)
-        for second in stride(from: 0.0, to: 300, by: 5) { store?.record(snapshot(at: start + second, cpu: 50, netIn: 1_000)) }
+        for second in stride(from: 90.0 * 60, through: 0, by: -5) { store?.record(working(second, cpu: second > 600 ? 50 : 20, netIn: 3_000)) }
         store?.flush()
         store = nil
 
-        let reopened = HistoryStore(url: url)
-        let received = reopened.networkBytes(since: Date(timeIntervalSince1970: start)).received
-        #expect(abs(Double(received) - 297_000) < 1_000)  // The very first sample stands for 2 s.
-        let top = reopened.topApps(by: .cpu, range: .hours12, limit: 5)
-        #expect(top.first?.appID == "exec:tool")
-        #expect(abs((top.first?.value ?? 0) - 50) < 0.5)
+        let history = HistoryStore(url: url).load(now: now)
+        let cpu = averages(history, .cpuUser)
+        #expect(cpu.allSatisfy { $0 != nil })
+        #expect(abs(try #require(cpu[10]) - 0.5) < 0.001)
+        #expect(abs(try #require(cpu[58]) - 0.2) < 0.001)
+        #expect(abs(try #require(averages(history, .netIn)[30]) - 3_000) < 1)
+        // Nothing older than the hour is kept.
+        #expect(history.averages(of: .cpuUser, count: 80, width: 60, endingAt: now).prefix(15).allSatisfy { $0 == nil })
+
+        let usage = try #require(history.apps.usages(from: now.addingTimeInterval(-300), to: now).first)
+        #expect(usage.id == "exec:tool" && usage.name == "Tool")
+        #expect(abs(usage.cpuPercent - 20) < 0.001 && abs(usage.netInRate - 3_000) < 1 && abs(usage.memory - 104_857_600) < 1)
     }
 
-    @Test func leavesSleepOut() {
+    @Test func goesOnWhereTheRestoredHourEnds() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = HistoryStore(url: directory.appendingPathComponent("history.sqlite"))
-        let start = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 - 7_200
-        store.record(snapshot(at: start, netIn: 1_000))
-        store.record(snapshot(at: start + 3_600, netIn: 1_000))
+        for second in stride(from: 600.0, to: 120, by: -5) { store.record(working(second, cpu: 40)) }
         store.flush()
-        #expect(store.networkBytes(since: Date(timeIntervalSince1970: start)).received <= 17_000)
+        var history = store.load(now: now.addingTimeInterval(-100))
+        for second in stride(from: 100.0, through: 0, by: -5) { history.append(working(second, cpu: 80)) }
+        let cpu = history.averages(of: .cpuUser, count: 10, width: 60, endingAt: now)
+        #expect(abs(try #require(cpu[5]) - 0.4) < 0.001)
+        #expect(abs(try #require(cpu[9]) - 0.8) < 0.001)
     }
 
-    @Test func leavesAGapWhileAReaderIsBroken() {
+    @Test func leavesSleepAndBrokenReadersEmpty() {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = HistoryStore(url: directory.appendingPathComponent("history.sqlite"))
-        let start = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 - 600
-        for second in stride(from: 0.0, to: 120, by: 5) {
-            var sample = snapshot(at: start + second)
-            sample.cpu.user = second < 60 ? 0.5 : 0
-            sample.readers[.cpu] = second < 60 ? .working : .failed("test")
+        for second in stride(from: 1_800.0, to: 1_200, by: -5) { store.record(working(second, cpu: 40)) }
+        for second in stride(from: 600.0, through: 0, by: -5) {
+            var sample = working(second, cpu: 0)
+            sample.readers[.cpu] = .failed("test")
             store.record(sample)
         }
         store.flush()
-        #expect(store.average(.cpu, since: Date(timeIntervalSince1970: start)) == 0.5)
+        let history = store.load(now: now)
+        #expect(averages(history, .cpuUser)[35] != nil)
+        #expect(averages(history, .cpuUser)[45] == nil, "asleep")
+        #expect(averages(history, .cpuUser)[55] == nil, "broken")
+        #expect(averages(history, .memory)[55] != nil)
+    }
+
+    @Test func replacesTheFormerFormat() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("history.sqlite")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        sqlite3_open(url.path, &db)
+        sqlite3_exec(db, """
+            CREATE TABLE system_minute (ts INTEGER PRIMARY KEY, seconds REAL, cpu REAL); INSERT INTO system_minute VALUES (1, 2, 3);
+            CREATE TABLE app_hour (ts INTEGER, app INTEGER); CREATE TABLE apps (id INTEGER PRIMARY KEY); PRAGMA user_version = 1;
+            """, nil, nil, nil)
+        sqlite3_close(db)
+        let store = HistoryStore(url: url)
+        store.record(working(5, cpu: 30))
+        store.record(working(0, cpu: 30))
+        store.flush()
+        #expect(averages(store.load(now: now), .cpuUser)[59] == 0.3)
     }
 
     @Test func recreatesADamagedFile() throws {
@@ -69,10 +111,9 @@ struct HistoryStoreTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(repeating: 0x5A, count: 8_192).write(to: url)
         let store = HistoryStore(url: url)
-        let start = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 - 120
-        store.record(snapshot(at: start, netIn: 1_000))
+        store.record(working(0, cpu: 30))
         store.flush()
-        #expect(store.networkBytes(since: Date(timeIntervalSince1970: start)).received > 0)
+        #expect(averages(store.load(now: now), .cpuUser)[59] == 0.3)
     }
 }
 
@@ -169,8 +210,8 @@ struct MonitorTests {
         #expect(monitor.snapshot.status(of: .cpu) == .working)
         #expect(monitor.snapshot.status(of: .processes) == .working)
         #expect(monitor.snapshot.status(of: .volumes) == .working)
-        #expect(monitor.recent.diskRead.last == nil)
-        #expect(monitor.recent.cpuUser.last != nil)
+        #expect(monitor.recent.last(.diskRead) == nil)
+        #expect(monitor.recent.last(.cpuUser) != nil)
 
         let start = ProcessInfo.processInfo.systemUptime
         monitor.stop()

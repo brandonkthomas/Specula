@@ -46,12 +46,13 @@ final class AppModel {
             Task { @MainActor in self?.receive(alert) }
         }
         let monitor = Monitor(
-            interactiveInterval: preferences.updateInterval.seconds,
+            interactiveInterval: preferences.updateInterval.seconds, recent: history.load(),
             consumers: [{ history.record($0) }, { engine.evaluate($0) }, { _ in sessions.heartbeat() }])
         monitor.observe { [weak self, unowned monitor] snapshot in
             self?.snapshot = snapshot
             self?.recent = monitor.recent
         }
+        recent = monitor.recent
         services = Services(monitor: monitor, history: history, sessions: sessions)
         monitor.start()
     }

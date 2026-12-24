@@ -34,8 +34,11 @@ public final class Monitor {
     private var currentInterval: TimeInterval?
     private var wakeObserver: (any NSObjectProtocol)?
 
-    public convenience init(interactiveInterval: TimeInterval = 2, backgroundInterval: TimeInterval = 5, consumers: [Consumer] = []) {
+    /// `recent` is what is known from before, such as `HistoryStore.load()`.
+    public convenience init(interactiveInterval: TimeInterval = 2, backgroundInterval: TimeInterval = 5, recent: RecentHistory = RecentHistory(),
+                            consumers: [Consumer] = []) {
         self.init(interactiveInterval: interactiveInterval, backgroundInterval: backgroundInterval, consumers: consumers, readers: Readers())
+        self.recent = recent
     }
 
     init(interactiveInterval: TimeInterval, backgroundInterval: TimeInterval, consumers: [Consumer], readers: Readers) {

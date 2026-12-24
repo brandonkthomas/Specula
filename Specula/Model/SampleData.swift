@@ -24,7 +24,7 @@ extension AppModel {
         snapshot.battery.charge = 0.54
 
         let now = Date()
-        for second in stride(from: -300.0, through: 0, by: 5) {
+        for second in stride(from: -3_600.0, through: 0, by: 5) {
             let wave = (sin(second / 23) + 1) / 2, burst = Int(second) % 65 == 0 ? 1.0 : 0
             snapshot.date = now.addingTimeInterval(second)
             snapshot.cpu.user = 0.05 + 0.2 * wave + 0.3 * burst
