@@ -8,12 +8,15 @@ import SpeculaCore
 import SwiftUI
 
 struct AppRow: View {
-    static let height: CGFloat = 20
+    static let height: CGFloat = 30
+    /// How far the highlight reaches beyond the content on either side.
+    static let overhang: CGFloat = 6
 
     let app: AppUsage
     let metric: AppletMetric
     /// What a full bar stands for.
     let highest: Double
+    let isHighlighted: Bool
 
     var body: some View {
         let parts = metric.appParts(app)
@@ -31,7 +34,10 @@ struct AppRow: View {
             }
             .frame(width: 76)
         }
+        .padding(.horizontal, Self.overhang)
         .frame(height: Self.height)
+        .background(.primary.opacity(isHighlighted ? 0.08 : 0), in: .rect(cornerRadius: 7, style: .continuous))
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }

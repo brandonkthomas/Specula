@@ -21,10 +21,15 @@ struct MetricCard: View {
     /// What is being searched for; nil while not searching.
     @State private var query: String?
     @State private var isHovered = false
+    @State private var hoveredApp: AppUsage.ID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let graph = metric.graph(from: recent, endingAt: snapshot.date)
-        VStack(spacing: 10) {
+        let apps = apps
+        // It may have left the list from under the pointer.
+        let app = hoveredApp.flatMap { id in apps.contains { $0.id == id } ? id : nil }
+        VStack(spacing: 8) {
             if let lens {
                 MetricHeadline(title: metric.title, value: graph.average(in: lens).map(metric.graphValue), detail: Self.interval(of: lens, endingAt: snapshot.date))
             } else {
@@ -34,7 +39,8 @@ struct MetricCard: View {
                 Unavailable()
                     .frame(height: BarGraph.height)
             } else {
-                BarGraph(metric: metric, data: graph, lens: $lens)
+                BarGraph(metric: metric, data: app.map { metric.graph(ofApp: $0, from: recent, endingAt: snapshot.date) } ?? graph,
+                         isOfApp: app != nil, lens: $lens)
                     .overlay(alignment: .bottomTrailing) {
                         if isHovered, lens == nil, query == nil {
                             SearchButton { query = "" }
@@ -48,14 +54,18 @@ struct MetricCard: View {
                     .padding(.vertical, 8)
             } else {
                 if query != nil {
-                    SearchField(query: Binding { query ?? "" } set: { query = $0 }) { query = nil }
+                    // A field on its way out still writes to its binding; that must not start the search again.
+                    SearchField(query: Binding { query ?? "" } set: { if query != nil { query = $0 } }) { query = nil }
                 }
                 AppList(metric: metric, apps: apps,
                         visibleCount: query == nil ? appCount : AppList.searchCount,
-                        emptyText: query == nil ? "No activity" : "No results")
+                        emptyText: query == nil ? "No activity" : "No results",
+                        hovered: $hoveredApp)
             }
         }
-        .padding(14)
+        .padding([.horizontal, .top], 14)
+        .padding(.bottom, 8)
+        .animation(reduceMotion ? nil : .unfold, value: query == nil)
         .card()
         .onHover { isHovered = $0 }
         .background(TypingCatcher(onText: { query = (query ?? "") + $0 }, onEscape: cancelSearch))

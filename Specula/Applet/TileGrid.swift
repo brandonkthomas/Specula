@@ -49,7 +49,7 @@ private struct TileView: View {
         }
         .padding(8)
         .frame(height: 46)
-        .card()
+        .hoverCard()
         .help(Text(title))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(title))

@@ -8,6 +8,8 @@ import SwiftUI
 struct BarGraph: View {
     let metric: AppletMetric
     let data: GraphData
+    /// Whether the data is one app's rather than the whole Mac's.
+    let isOfApp: Bool
     /// The bars picked out by the pointer.
     @Binding var lens: ClosedRange<Int>?
 
@@ -23,10 +25,10 @@ struct BarGraph: View {
             GeometryReader { geometry in
                 Bars(data: data, color: metric.color, secondaryColor: metric.secondaryColor, lens: lens)
                     .overlay(alignment: .topLeading) {
-                        PeakBadge(text: data.primaryPeak(in: lens).map(metric.graphValue), name: metric.graphLegend?.primary, color: metric.color)
+                        PeakBadge(text: data.primaryPeak(in: lens).map(text), name: legend?.primary, color: metric.color)
                     }
                     .overlay(alignment: .bottomLeading) {
-                        PeakBadge(text: data.secondaryPeak(in: lens).map(metric.graphValue), name: metric.graphLegend?.secondary, color: metric.secondaryColor)
+                        PeakBadge(text: data.secondaryPeak(in: lens).map(text), name: legend?.secondary, color: metric.secondaryColor)
                     }
                     .overlay(alignment: .topTrailing) {
                         if isHovered, lens == nil { GraphButtonLabel(symbol: "binoculars").accessibilityHidden(true) }
@@ -44,6 +46,12 @@ struct BarGraph: View {
             .frame(height: Self.captionHeight, alignment: .bottom)
         }
         .frame(height: Self.height)
+    }
+
+    private func text(_ value: Double) -> String { isOfApp ? metric.appValue(value) : metric.graphValue(value) }
+
+    private var legend: (primary: LocalizedStringResource, secondary: LocalizedStringResource)? {
+        isOfApp && metric == .cpu ? nil : metric.graphLegend
     }
 
     /// The lens starts where the pointer touches the binoculars and follows it until it leaves the graph.

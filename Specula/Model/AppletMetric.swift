@@ -181,6 +181,26 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         return GraphData(primary: primary, secondary: secondary, minimumScale: minimumScale)
     }
 
+    /// The same for one app, in the units of the app list.
+    func graph(ofApp id: AppUsage.ID, from recent: RecentHistory, endingAt date: Date) -> GraphData {
+        func history(_ value: (AppUsage) -> Double) -> [Double?] {
+            recent.apps.history(of: id, count: GraphData.barCount, endingAt: date, value: value)
+        }
+        let minimumScale: Double = switch self {
+        case .cpu, .gpu: 10
+        case .memory: 100 * 1_048_576
+        case .network, .disk: 10_000
+        case .energy: 0.5
+        }
+        // A graph with two sides keeps them, though an app's CPU time isn't told apart.
+        let secondary: [Double?]? = switch self {
+        case .network, .disk: history { appParts($0).secondary }
+        case .cpu: Array(repeating: nil, count: GraphData.barCount)
+        case .memory, .gpu, .energy: nil
+        }
+        return GraphData(primary: history { appParts($0).primary }, secondary: secondary, minimumScale: minimumScale)
+    }
+
     /// What the two halves of the graph mean; nil when there is only one.
     var graphLegend: (primary: LocalizedStringResource, secondary: LocalizedStringResource)? {
         switch self {

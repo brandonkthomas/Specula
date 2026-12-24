@@ -9,10 +9,13 @@ import SwiftUI
 struct AlertsCard: View {
     let alerts: [AppAlert]
     @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { isExpanded.toggle() } label: {
+            Button {
+                withAnimation(reduceMotion ? nil : .unfold) { isExpanded.toggle() }
+            } label: {
                 HStack(spacing: 8) {
                     Text(alerts.count, format: .number)
                         .font(.callout.weight(.semibold))
@@ -34,7 +37,8 @@ struct AlertsCard: View {
         }
         .padding(8)
         .padding(.trailing, 6)
-        .card()
+        .clipped()
+        .hoverCard()
     }
 }
 

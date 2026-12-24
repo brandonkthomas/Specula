@@ -23,7 +23,8 @@ struct AppletView: View {
         VStack(spacing: 8) {
             if let metric {
                 if metrics.count > 1 {
-                    MetricPicker(metrics: metrics, selected: metric) { preferences.selectedMetric = $0 }
+                    MetricPicker(items: metrics.map { MetricPicker.Item(metric: $0, value: $0.value(in: snapshot) ?? "–") },
+                                 selected: metric) { preferences.selectedMetric = $0 }
                 }
                 MetricCard(metric: metric, snapshot: snapshot, recent: model.recent,
                            appCount: preferences.appCount, includesSystem: preferences.showsSystem)
@@ -41,24 +42,6 @@ struct AppletView: View {
         .onAppear { model.setAppletOpen(true) }
         .onDisappear { model.setAppletOpen(false) }
     }
-}
-
-/// The rounded, outlined surface everything in the applet sits on.
-struct CardBackground: ViewModifier {
-    var cornerRadius: CGFloat = 14
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content
-            .background(.primary.opacity(0.06), in: shape)
-            .overlay {
-                shape.strokeBorder(LinearGradient(colors: [.primary.opacity(0.08), .primary.opacity(0.16)], startPoint: .top, endPoint: .bottom))
-            }
-    }
-}
-
-extension View {
-    func card(cornerRadius: CGFloat = 14) -> some View { modifier(CardBackground(cornerRadius: cornerRadius)) }
 }
 
 #if DEBUG
