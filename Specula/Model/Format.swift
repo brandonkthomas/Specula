@@ -40,6 +40,16 @@ enum Format {
         "\(watts.formatted(.number.precision(.fractionLength(1)))) W"
     }
 
+    /// "now", "53m ago", "3h ago", "2d ago"
+    static func age(_ seconds: TimeInterval) -> LocalizedStringResource {
+        switch seconds {
+        case ..<60: "now"
+        case ..<3_600: "\(Int(seconds / 60))m ago"
+        case ..<86_400: "\(Int(seconds / 3_600))h ago"
+        default: "\(Int(seconds / 86_400))d ago"
+        }
+    }
+
     /// Without the unit, for the menu bar.
     static func degrees(_ celsius: Double, in unit: TemperatureUnit) -> String {
         "\(Int(Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: unit.unit).value.rounded()))°"

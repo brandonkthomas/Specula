@@ -8,6 +8,7 @@ import SwiftUI
 
 struct AlertsCard: View {
     let alerts: [AppAlert]
+    let now: Date
     @State private var isExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -33,7 +34,7 @@ struct AlertsCard: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if isExpanded { AlertList(alerts: alerts) }
+            if isExpanded { AlertList(alerts: alerts, now: now) }
         }
         .padding(8)
         .padding(.trailing, 6)
@@ -44,10 +45,11 @@ struct AlertsCard: View {
 
 private struct AlertList: View {
     let alerts: [AppAlert]
+    let now: Date
 
     var body: some View {
         if alerts.isEmpty {
-            Text("Specula sends a notification when an app uses excessive resources.")
+            Text("Specula logs alerts when an app uses excessive resources.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -55,7 +57,14 @@ private struct AlertList: View {
         } else {
             ForEach(alerts.prefix(4)) { alert in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(alert.title).font(.callout.weight(.medium))
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(alert.title).font(.callout.weight(.medium))
+                        Spacer(minLength: 4)
+                        Text(Format.age(now.timeIntervalSince(alert.date)))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                     Text(alert.body).font(.caption).foregroundStyle(.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)

@@ -30,7 +30,7 @@ struct AppletView: View {
                            appCount: preferences.appCount, includesSystem: preferences.showsSystem)
             }
             if preferences.showsAlerts {
-                AlertsCard(alerts: model.alerts)
+                AlertsCard(alerts: model.alerts, now: snapshot.date)
             }
             let tiles = preferences.appletTiles.visible
             if !tiles.isEmpty {
