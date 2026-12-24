@@ -161,10 +161,9 @@ public final class AlertEngine: @unchecked Sendable {
         guard let (average, covered) = state.cpu.average(over: window, now: now),
               covered >= 0.9 * window, average >= settings.cpuThreshold,
               claimCooldown(group.id, .cpu, now: now) else { return nil }
-        var body = "It has averaged \(Self.percent(average)) CPU for the last \(Self.minutes(window))"
-        if average >= 200 { body += ", as much as \(Int((average / 100).rounded(.down))) fully busy cores" }
-        return AppAlert(appID: group.id, appName: group.name, metric: .cpu,
-                        title: "\(group.name) is keeping the CPU busy", body: body + ".", date: Date(timeIntervalSince1970: now))
+        return AppAlert(appID: group.id, appName: group.name, metric: .cpu, title: group.name,
+                        body: "High CPU: \(Self.percent(average)) for \(Self.minutes(window))",
+                        date: Date(timeIntervalSince1970: now))
     }
 
     /// Growth of at least the limit within the hour, with the app watched for at least half an hour
@@ -179,11 +178,8 @@ public final class AlertEngine: @unchecked Sendable {
               current >= 0.95 * highest,
               current - recentLowest.value >= 0.2 * limit,
               claimCooldown(group.id, .memory, now: now) else { return nil }
-        let elapsed = now - lowest.time
-        let span = elapsed >= 55 * 60 ? "the last hour" : "the last \(Self.minutes(elapsed))"
-        return AppAlert(appID: group.id, appName: group.name, metric: .memory,
-                        title: "\(Self.possessive(group.name)) memory keeps growing",
-                        body: "Up \(Self.bytes(current - lowest.value)) in \(span), now \(Self.bytes(current)).",
+        return AppAlert(appID: group.id, appName: group.name, metric: .memory, title: group.name,
+                        body: "Memory growing: +\(Self.bytes(current - lowest.value)) in \(Self.minutes(now - lowest.time)), now \(Self.bytes(current))",
                         date: Date(timeIntervalSince1970: now))
     }
 
@@ -192,9 +188,8 @@ public final class AlertEngine: @unchecked Sendable {
         guard let (rate, covered) = state.diskWrite.average(over: window, now: now),
               covered >= 0.9 * window, rate >= settings.diskMBps * 1_048_576,
               claimCooldown(group.id, .disk, now: now) else { return nil }
-        return AppAlert(appID: group.id, appName: group.name, metric: .disk,
-                        title: "\(group.name) is writing a lot to disk",
-                        body: "It has written \(Self.bytes(rate * covered)) in the last \(Self.minutes(window)), about \(Self.bytes(rate))/s.",
+        return AppAlert(appID: group.id, appName: group.name, metric: .disk, title: group.name,
+                        body: "Writing a lot to disk: \(Self.bytes(rate))/s for \(Self.minutes(window))",
                         date: Date(timeIntervalSince1970: now))
     }
 
@@ -203,9 +198,8 @@ public final class AlertEngine: @unchecked Sendable {
         guard let (rate, covered) = state.network.average(over: window, now: now),
               covered >= 0.9 * window, rate >= settings.networkMBps * 1_048_576,
               claimCooldown(group.id, .network, now: now) else { return nil }
-        return AppAlert(appID: group.id, appName: group.name, metric: .network,
-                        title: "\(group.name) is using a lot of network",
-                        body: "It has transferred \(Self.bytes(rate * covered)) in the last \(Self.minutes(window)), about \(Self.bytes(rate))/s.",
+        return AppAlert(appID: group.id, appName: group.name, metric: .network, title: group.name,
+                        body: "Using a lot of network: \(Self.bytes(rate))/s for \(Self.minutes(window))",
                         date: Date(timeIntervalSince1970: now))
     }
 
@@ -218,12 +212,12 @@ public final class AlertEngine: @unchecked Sendable {
         criticalSince = since
         guard settings.systemMemory, now - since >= Self.criticalPressureDuration,
               claimCooldown(Self.systemAppID, .systemMemory, now: now) else { return nil }
-        var body = "Memory pressure has been critical for \(Self.minutes(now - since))."
+        var body = "Critical for \(Self.minutes(now - since))"
         if let top = snapshot.apps.filter({ !isOwnApp($0) && $0.id != AppGrouper.systemGroupID }).max(by: { $0.memory < $1.memory }) {
-            body += " \(top.name) is using the most, \(Self.bytes(Double(top.memory)))."
+            body += ". Top app: \(top.name), \(Self.bytes(Double(top.memory)))"
         }
         return AppAlert(appID: Self.systemAppID, appName: "macOS", metric: .memory,
-                        title: "Your Mac is running out of memory", body: body, date: Date(timeIntervalSince1970: now))
+                        title: "Low memory", body: body, date: Date(timeIntervalSince1970: now))
     }
 
     /// Only our own bundle. When Specula is started from a terminal or an editor it is grouped
@@ -283,12 +277,7 @@ public final class AlertEngine: @unchecked Sendable {
     private static func percent(_ value: Double) -> String { "\(Int(value.rounded()))%" }
 
     private static func minutes(_ seconds: TimeInterval) -> String {
-        let minutes = max(1, Int((seconds / 60).rounded()))
-        return minutes == 1 ? "minute" : "\(minutes) minutes"
-    }
-
-    private static func possessive(_ name: String) -> String {
-        name.hasSuffix("s") ? name + "'" : name + "'s"
+        "\(max(1, Int((seconds / 60).rounded()))) min"
     }
 }
 
