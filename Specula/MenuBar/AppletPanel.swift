@@ -35,6 +35,12 @@ final class AppletPanel: NSPanel {
     /// Borderless windows can't by default; without it there is no typing.
     override var canBecomeKey: Bool { true }
 
+    /// Shortcuts come first: a text field with the focus would keep them to itself.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.modifierFlags.contains(.command), performKeyEquivalent(with: event) { return }
+        super.sendEvent(event)
+    }
+
     override func cancelOperation(_ sender: Any?) { onCancel() }
 }
 
