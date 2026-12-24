@@ -59,30 +59,32 @@ struct QuitRow: View {
     let cancel: () -> Void
 
     var body: some View {
-        // Icon and name stay exactly as in the row this replaces.
+        // The icon stays where it was. The name makes room: next to it the buttons don't fit.
         HStack(spacing: 8) {
             AppIcon(bundlePath: app.bundlePath, isSystem: app.isSystem)
-            Group {
-                if let problem { Text(problem) } else { Text(app.name) }
+            if let problem {
+                Text(problem)
+                    .lineLimit(1)
             }
-            .lineLimit(1)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
-                Button("Cancel", systemImage: "xmark", action: cancel)
-                    .labelStyle(.iconOnly)
-                    .help("Cancel")
+                Button(problem == nil ? "Cancel" : "OK", action: cancel)
                 if problem == nil {
-                    Button("Force") { quit(true) }
-                        .help("Quits at once. Unsaved changes are lost.")
+                    Button("Force Quit") { quit(true) }
+                        .help("Quits \(app.name) at once. Unsaved changes are lost.")
                     Button("Quit") { quit(false) }
                         .buttonStyle(.borderedProminent)
+                        .help("Quit \(app.name)")
                 }
             }
             .controlSize(.small)
+            .fixedSize()
         }
         .padding(.horizontal, AppRow.overhang)
         .frame(height: AppRow.height)
         .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Quit \(app.name)?")
     }
 }
 

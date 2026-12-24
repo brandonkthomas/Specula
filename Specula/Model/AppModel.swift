@@ -100,7 +100,7 @@ private extension ProcessControlError {
         case .noPermission: "No permission to quit it"
         case .refused: "It refused to quit"
         case .notAllowed, .groupNotAllowed: "It can't be quit from here"
-        case .failed(let code): "It couldn't be quit (error \(code))"
+        case .failed(let code): "Couldn't quit (error \(code))"
         }
     }
 }
