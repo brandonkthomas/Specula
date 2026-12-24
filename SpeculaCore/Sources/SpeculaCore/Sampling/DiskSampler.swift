@@ -30,6 +30,7 @@ final class DiskSampler {
     /// Registry entry ID → whether the driver sits on a disk image or other virtual device.
     private var virtualDrivers: [UInt64: Bool] = [:]
     private var previousTime: UInt64?
+    private(set) var status = ReaderStatus.starting
 
     init() {}
 
@@ -114,6 +115,7 @@ final class DiskSampler {
     private func sampleIO(into stats: inout DiskStats) {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == KERN_SUCCESS else {
+            status = .failed("macOS returned no disk drivers")
             return
         }
         defer { IOObjectRelease(iterator) }
@@ -147,6 +149,7 @@ final class DiskSampler {
             }
         }
 
+        status = current.isEmpty ? .failed("no disk reports its statistics") : previousTime == nil ? .starting : .working
         if let previousTime, now > previousTime {
             let seconds = Double(now - previousTime) / 1_000_000_000
             stats.readRate = Double(readDelta) / seconds

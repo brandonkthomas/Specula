@@ -28,7 +28,7 @@ struct HiddenProcessReaderTests {
         let target = HiddenProcessReader.Target(pid: 1, start: Int64(time.tv_sec) * 1_000_000 + Int64(time.tv_usec))
         var usage: HiddenProcessReader.Usage?
         for _ in 0..<50 where usage == nil {
-            usage = reader.usage(for: [target])[1]
+            usage = reader.usage(for: [target]).figures[1]
             try await Task.sleep(for: .milliseconds(100))
         }
         #expect(try #require(usage).residentMemory > 1_000_000)
@@ -47,10 +47,10 @@ struct ProcessNetworkSamplerTests {
         sampler.consume(block("Google Chrome, He.12,3000,100,"), at: 12)
         sampler.consume(block("Google Chrome, He.12,3000,500,"), at: 14)
         sampler.finishBlock()
-        let rates = sampler.rates()
+        let rates = sampler.sample().rates
         #expect(rates[12]?.inRate == 500)
         #expect(rates[12]?.outRate == 100)
-        #expect(sampler.rates()[12]?.inRate == 500, "the same figures until a new block arrives")
+        #expect(sampler.sample().rates[12]?.inRate == 500, "the same figures until a new block arrives")
     }
 
     @Test func countsAProcessListedForTheFirstTime() {
@@ -58,9 +58,32 @@ struct ProcessNetworkSamplerTests {
         sampler.consume(block("curl.7,900000,0,"), at: 10)
         sampler.consume(block("curl.7,900000,0,", "curl.8,4000,200,"), at: 12)
         sampler.finishBlock()
-        let rates = sampler.rates()
+        let rates = sampler.sample().rates
         #expect(rates[7] == nil, "bytes from before the first block are not recent")
         #expect(rates[8]?.inRate == 2000)
+    }
+
+    @Test func saysWhenItCannotReadTheOutput() {
+        let sampler = ProcessNetworkSampler()
+        sampler.consume(block("curl.8,0,0,"), at: 10)
+        sampler.consume(block("curl.8,4000,200,"), at: 12)
+        sampler.finishBlock()
+        #expect(sampler.sample().status == .working)
+        sampler.consume(block("curl|8|4 KB|200 B", "sshd|9|1 KB|1 B"), at: 14)
+        sampler.finishBlock()
+        #expect(sampler.sample().status.isBroken)
+        sampler.consume(block(), at: 16)
+        sampler.finishBlock()
+        #expect(sampler.sample().status == .working, "no process using the network is fine")
+    }
+
+    @Test(arguments: [["/bin/cat"], ["/usr/bin/false"], ["/nonexistent"]])
+    func noticesAHelperThatIsSilentOrDies(command: [String]) async throws {
+        let sampler = ProcessNetworkSampler(command: command, patience: 0.3)
+        sampler.start()
+        defer { sampler.stop() }
+        for _ in 0..<50 where !sampler.sample().status.isBroken { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(sampler.sample().status.isBroken)
     }
 
     @Test func acceptsOutputSplitAnywhere() {
@@ -71,7 +94,7 @@ struct ProcessNetworkSamplerTests {
         for byte in all.prefix(all.count / 2) { sampler.consume(Data([byte]), at: 12) }
         for byte in all.suffix(from: all.count / 2) { sampler.consume(Data([byte]), at: 14) }
         sampler.finishBlock()
-        #expect(sampler.rates()[3]?.inRate == 7.5)
+        #expect(sampler.sample().rates[3]?.inRate == 7.5)
     }
 }
 

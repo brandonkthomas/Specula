@@ -50,6 +50,10 @@ final class ProcessSampler {
     private let tick: Double
     private let ownUID = getuid()
 
+    private(set) var status = ReaderStatus.starting
+    /// Whether figures for other users' processes are coming in.
+    private(set) var hiddenStatus = ReaderStatus.starting
+
     /// How often listening ports and working directories are refreshed. Scanning file descriptors is
     /// expensive, so it runs less often than the figures.
     var portScanInterval: TimeInterval = 8
@@ -150,7 +154,10 @@ final class ProcessSampler {
         }
 
         let charges = ledger.advance(readings, isGone: { Self.usage(of: $0) == nil && errno == ESRCH })
-        let hiddenUsage = hiddenReader.usage(for: hidden)
+        let (hiddenUsage, hiddenStatus) = hiddenReader.usage(for: hidden)
+        self.hiddenStatus = hiddenStatus
+        // This process can always read itself, so no readable process at all means the interface changed.
+        status = readings.allSatisfy(\.isHidden) ? .failed("macOS returned no process figures") : previousUptime == nil ? .starting : .working
         for index in samples.indices {
             let pid = samples[index].pid
             if let charge = charges[pid], elapsed > 0 {

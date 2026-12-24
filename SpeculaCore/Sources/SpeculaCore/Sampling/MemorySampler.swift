@@ -15,6 +15,8 @@ final class MemorySampler {
         return host_page_size(HostPort.shared, &size) == KERN_SUCCESS ? UInt64(size) : UInt64(getpagesize())
     }()
 
+    private(set) var status = ReaderStatus.starting
+
     func sample() -> MemoryStats {
         var stats = MemoryStats()
         stats.total = total
@@ -26,6 +28,7 @@ final class MemorySampler {
                 host_statistics64(HostPort.shared, HOST_VM_INFO64, $0, &count)
             }
         }
+        status = result == KERN_SUCCESS ? .working : .failed("macOS returned no memory statistics (\(result))")
         if result == KERN_SUCCESS {
             let internalPages = UInt64(vm.internal_page_count)
             let purgeable = UInt64(vm.purgeable_count)

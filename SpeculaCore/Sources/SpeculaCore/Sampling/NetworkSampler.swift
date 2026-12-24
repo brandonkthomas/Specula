@@ -25,6 +25,8 @@ final class NetworkSampler {
     private var primaryAddress: String?
     private var displayNames: [String: String] = [:]
 
+    private(set) var status = ReaderStatus.starting
+
     init() {}
 
     func sample() -> NetworkStats {
@@ -33,6 +35,7 @@ final class NetworkSampler {
 
         let now = DispatchTime.now().uptimeNanoseconds
         let counters = readCounters()
+        status = counters.isEmpty ? .failed("no network interface reports its traffic") : previousTime == nil ? .starting : .working
         var inDelta: UInt64 = 0
         var outDelta: UInt64 = 0
         for (name, value) in counters {

@@ -44,6 +44,7 @@ final class HiddenProcessReader: @unchecked Sendable {
     private var isRunning = false
     private var lastRequest: TimeInterval = -.infinity
     private var runs = 0
+    private var state = ReaderStatus.starting
     // Confined to `queue`.
     private var previous: [Int32: (start: Int64, cpuTime: Double)] = [:]
     private var previousUptime: TimeInterval?
@@ -52,23 +53,28 @@ final class HiddenProcessReader: @unchecked Sendable {
     init(period: TimeInterval = 4.5) { self.period = period }
 
     /// The latest figures. Starts another run when they are due; never waits for it.
-    func usage(for targets: [Target]) -> [Int32: Usage] {
+    func usage(for targets: [Target]) -> (figures: [Int32: Usage], status: ReaderStatus) {
+        guard !targets.isEmpty else { return ([:], .working) }  // Running as root: nothing is hidden.
         let now = ProcessInfo.processInfo.systemUptime
-        let (figures, due) = lock.withLock { () -> ([Int32: Usage], Bool) in
+        let (figures, status, due) = lock.withLock { () -> ([Int32: Usage], ReaderStatus, Bool) in
+            if isRunning, now - lastRequest > Self.timeout + 5 {
+                return ([:], .failed("ps has not returned"), false)
+            }
             let wait = runs < 2 ? warmUp : period
-            let due = !isRunning && !targets.isEmpty && now - lastRequest >= wait
+            let due = !isRunning && now - lastRequest >= wait
             if due {
                 isRunning = true
                 lastRequest = now
             }
-            return (latest, due)
+            return (latest, state, due)
         }
         if due { queue.async { self.run(targets) } }
-        return figures
+        return (figures, status)
     }
 
     private func run(_ targets: [Target]) {
-        let rows = Self.runPS(targets.map(\.pid))
+        // A few targets may have exited; if most are missing, ps no longer prints what we expect.
+        let rows = Self.runPS(targets.map(\.pid)).flatMap { $0.count * 2 >= targets.count ? $0 : nil }
         let uptime = ProcessInfo.processInfo.systemUptime
         let date = Int64(Date().timeIntervalSince1970 * 1e6)
         // Better no figures than frozen ones when ps fails.
@@ -77,6 +83,7 @@ final class HiddenProcessReader: @unchecked Sendable {
             latest = figures
             isRunning = false
             runs += 1
+            state = rows == nil ? .failed("ps returned no usable figures") : runs < 2 && figures.isEmpty ? .starting : .working
         }
     }
 
@@ -129,6 +136,7 @@ final class HiddenProcessReader: @unchecked Sendable {
         watchdog.cancel()
         process.waitUntilExit()
         // The status is 1 when any of the pids has exited, so judge by the output.
+        guard process.terminationReason == .exit else { return nil }
         let rows = parse(String(decoding: data, as: UTF8.self))
         return rows.isEmpty ? nil : rows
     }

@@ -28,6 +28,9 @@ final class PeripheralBatterySampler: @unchecked Sendable {
     private var bluetoothDevices: [BluetoothDevice] = []
     private var lastRefresh: TimeInterval = -.infinity
     private var isRefreshing = false
+    private var refreshStatus = ReaderStatus.starting
+
+    var status: ReaderStatus { lock.withLock { refreshStatus } }
 
     init() {
         refreshBluetoothIfNeeded()
@@ -128,6 +131,7 @@ final class PeripheralBatterySampler: @unchecked Sendable {
             self.lock.withLock {
                 if let devices { self.bluetoothDevices = devices }
                 self.isRefreshing = false
+                self.refreshStatus = devices == nil ? .failed("system_profiler returned no Bluetooth devices list") : .working
             }
         }
     }

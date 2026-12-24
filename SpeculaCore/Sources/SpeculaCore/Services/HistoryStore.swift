@@ -754,17 +754,19 @@ private struct Sample {
     }
 
     var time: TimeInterval
-    var cpu, memUsed, pressure, gpu: Double
+    /// nil when the reader wasn't working: a gap in the chart, not a zero.
+    var cpu, memUsed, pressure, gpu: Double?
     var diskRead, diskWrite, netIn, netOut: Double
     var battery, power, cpuTemp: Double?
     var apps: [App]
 
     init(_ snapshot: SystemSnapshot) {
         time = snapshot.date.timeIntervalSince1970
-        cpu = snapshot.cpu.total
-        memUsed = Double(snapshot.memory.used)
-        pressure = Double(snapshot.memory.pressure.rawValue)
-        gpu = snapshot.gpu.utilization
+        func works(_ reader: Reader) -> Bool { snapshot.readers[reader].map { $0 == .working } ?? true }
+        cpu = works(.cpu) ? snapshot.cpu.total : nil
+        memUsed = works(.memory) ? Double(snapshot.memory.used) : nil
+        pressure = works(.memory) ? Double(snapshot.memory.pressure.rawValue) : nil
+        gpu = works(.gpu) ? snapshot.gpu.utilization : nil
         diskRead = snapshot.disk.readRate
         diskWrite = snapshot.disk.writeRate
         netIn = snapshot.network.inRate

@@ -397,10 +397,16 @@ public struct SystemSnapshot: Sendable {
 
     public init() {}
 
+    /// Whether each source worked for this snapshot. Figures of one that is not `.working` are zero or empty.
+    public var readers: [Reader: ReaderStatus] = [:]
+
+    public func status(of reader: Reader) -> ReaderStatus { readers[reader] ?? .starting }
+
     /// CPU in use that no listed process accounts for, in percent of one core: `kernel_task`, interrupts,
-    /// and short-lived processes of root and other users.
-    public var unattributedCPUPercent: Double {
-        max(0, cpu.total * Double(cpu.logicalCores) * 100 - apps.reduce(0) { $0 + $1.cpuPercent })
+    /// and short-lived processes of root and other users. nil while either side of the sum is missing.
+    public var unattributedCPUPercent: Double? {
+        guard status(of: .cpu) == .working, status(of: .processes) == .working else { return nil }
+        return max(0, cpu.total * Double(cpu.logicalCores) * 100 - apps.reduce(0) { $0 + $1.cpuPercent })
     }
 
     public func topApps(by metric: Metric, limit: Int = .max) -> [AppGroup] {

@@ -25,7 +25,9 @@ import Foundation
 final class ProcessNetworkSampler: @unchecked Sendable {
     typealias Rates = [Int32: (inRate: Double, outRate: Double)]
 
-    private let interval: Int
+    private let command: [String]
+    /// nettop reports at every interval, traffic or not. Silence longer than this means it is stuck.
+    private let patience: TimeInterval
     private let queue = DispatchQueue(label: "Specula.ProcessNetworkSampler", qos: .utility)
     private let lock = NSLock()
     // Guarded by `lock`.
@@ -33,6 +35,9 @@ final class ProcessNetworkSampler: @unchecked Sendable {
     /// Bytes and time of the blocks that arrived since rates() last returned fresh figures.
     private var pendingBytes: [Int32: (bytesIn: UInt64, bytesOut: UInt64)] = [:]
     private var pendingSeconds: TimeInterval = 0
+    private var status = ReaderStatus.starting
+    /// When nettop was started or last reported; nil while it isn't running.
+    private var lastReport: TimeInterval?
 
     // Confined to `queue`.
     private var wantsRunning = false
@@ -47,10 +52,22 @@ final class ProcessNetworkSampler: @unchecked Sendable {
     private var previous: [Int32: (bytesIn: UInt64, bytesOut: UInt64)] = [:]
     private var previousTime: TimeInterval?
     private var finishBlockWork: DispatchWorkItem?
+    private var unknownLines = 0
 
     /// nettop only accepts whole seconds.
     init(interval: TimeInterval = 2) {
-        self.interval = max(1, Int(interval.rounded()))
+        let seconds = max(1, Int(interval.rounded()))
+        // -L 0: report until stopped.
+        command = ["/usr/bin/script", "-q", "/dev/null",
+                   "/usr/bin/nettop", "-P", "-L", "0", "-s", String(seconds),
+                   "-n", "-x", "-t", "external", "-J", "bytes_in,bytes_out"]
+        patience = max(10, Double(seconds) * 5)
+    }
+
+    /// Runs something else in place of nettop, for tests.
+    init(command: [String], patience: TimeInterval) {
+        self.command = command
+        self.patience = patience
     }
 
     deinit {
@@ -75,28 +92,36 @@ final class ProcessNetworkSampler: @unchecked Sendable {
             generation += 1
             terminateProcess()
             resetParser()
-            clearRates()
+            clearRates(.starting)
         }
     }
 
     /// Bytes/second per pid, averaged over every block since the previous call, so that sampling less
     /// often than nettop reports doesn't miss traffic. The same figures again while no new block is in.
-    func rates() -> Rates {
-        lock.withLock {
+    func sample() -> (rates: Rates, status: ReaderStatus) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if lock.withLock({ lastReport.map { now - $0 > patience } ?? false }) {
+            clearRates(.failed("nettop stopped reporting"))
+            queue.async { self.restart() }
+        }
+        return lock.withLock {
             if pendingSeconds > 0 {
                 latestRates = pendingBytes.mapValues { (Double($0.bytesIn) / pendingSeconds, Double($0.bytesOut) / pendingSeconds) }
                 pendingBytes.removeAll(keepingCapacity: true)
                 pendingSeconds = 0
             }
-            return latestRates
+            return (latestRates, status)
         }
     }
 
-    private func clearRates() {
+    /// No live source: better no per-app figures than frozen ones.
+    private func clearRates(_ reason: ReaderStatus) {
         lock.withLock {
             latestRates = [:]
             pendingBytes = [:]
             pendingSeconds = 0
+            lastReport = nil
+            status = reason
         }
     }
 
@@ -108,10 +133,8 @@ final class ProcessNetworkSampler: @unchecked Sendable {
         resetParser()
 
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
-        process.arguments = ["-q", "/dev/null",
-                             "/usr/bin/nettop", "-P", "-L", "0", "-s", String(interval),
-                             "-n", "-x", "-t", "external", "-J", "bytes_in,bytes_out"]
+        process.executableURL = URL(fileURLWithPath: command[0])
+        process.arguments = Array(command.dropFirst())
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -137,8 +160,10 @@ final class ProcessNetworkSampler: @unchecked Sendable {
             if !process.isRunning { ChildProcessRegistry.remove(process.processIdentifier) }
             self.process = process
             inputPipe = input
+            lock.withLock { lastReport = ProcessInfo.processInfo.systemUptime }
         } catch {
             pipe.fileHandleForReading.readabilityHandler = nil
+            clearRates(.failed("nettop could not be started"))
             scheduleRestart()
         }
     }
@@ -154,9 +179,15 @@ final class ProcessNetworkSampler: @unchecked Sendable {
 
     private func childExited(generation exited: Int) {
         guard exited == generation, wantsRunning else { return }
-        // No live source now; better no per-app figures than frozen ones.
-        clearRates()
+        clearRates(.failed("nettop exited"))
+        restart()
+    }
+
+    private func restart() {
+        guard wantsRunning else { return }
+        generation += 1
         terminateProcess()
+        resetParser()
         scheduleRestart()
     }
 
@@ -176,6 +207,7 @@ final class ProcessNetworkSampler: @unchecked Sendable {
     private func resetParser() {
         pending.removeAll()
         block.removeAll()
+        unknownLines = 0
         blockTime = nil
         previous.removeAll()
         previousTime = nil
@@ -204,6 +236,8 @@ final class ProcessNetworkSampler: @unchecked Sendable {
                 blockTime = time
             } else if blockTime != nil, let row = Self.parseRow(line) {
                 block[row.pid] = (row.bytesIn, row.bytesOut)
+            } else if blockTime != nil, !line.isEmpty {
+                unknownLines += 1
             }
         }
 
@@ -232,7 +266,18 @@ final class ProcessNetworkSampler: @unchecked Sendable {
         finishBlockWork?.cancel()
         finishBlockWork = nil
         guard let time = blockTime else { return }
-        failures = 0
+        // Rows, but none we can read: the format changed.
+        let isReadable = !block.isEmpty || unknownLines == 0
+        unknownLines = 0
+        if isReadable { failures = 0 }
+        lock.withLock {
+            lastReport = ProcessInfo.processInfo.systemUptime
+            if !isReadable {
+                status = .failed("nettop output is not understood")
+            } else if previousTime != nil {
+                status = .working
+            }
+        }
 
         if let previousTime, time - previousTime > 0.2 {
             lock.withLock {

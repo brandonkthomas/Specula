@@ -11,49 +11,51 @@ import AppKit
 import IOKit
 import SystemConfiguration
 
-/// A short in-memory history for live graphs, one value per sample.
+/// A short in-memory history for live graphs, one value per sample; nil where there was no reading.
 public struct RecentSeries: Sendable {
-    public private(set) var values: [Double] = []
+    public private(set) var values: [Double?] = []
     public let capacity: Int
 
     init(capacity: Int = 150) { self.capacity = capacity }
 
-    mutating func append(_ value: Double) {
+    mutating func append(_ value: Double?) {
         values.append(value)
         if values.count > capacity { values.removeFirst(values.count - capacity) }
     }
 
-    public var last: Double { values.last ?? 0 }
-    public var max: Double { values.max() ?? 0 }
+    /// The latest value; nil if the latest sample had none.
+    public var last: Double? { values.last ?? nil }
+    public var max: Double? { values.lazy.compactMap { $0 }.max() }
 }
 
 public struct RecentHistory: Sendable {
-    public var cpu = RecentSeries()
-    public var cpuUser = RecentSeries()
-    public var cpuSystem = RecentSeries()
-    public var memory = RecentSeries()
-    public var gpu = RecentSeries()
-    public var diskRead = RecentSeries()
-    public var diskWrite = RecentSeries()
-    public var netIn = RecentSeries()
-    public var netOut = RecentSeries()
-    public var power = RecentSeries()
-    public var battery = RecentSeries()
-    public var temperature = RecentSeries()
+    public private(set) var cpu = RecentSeries()
+    public private(set) var cpuUser = RecentSeries()
+    public private(set) var cpuSystem = RecentSeries()
+    public private(set) var memory = RecentSeries()
+    public private(set) var gpu = RecentSeries()
+    public private(set) var diskRead = RecentSeries()
+    public private(set) var diskWrite = RecentSeries()
+    public private(set) var netIn = RecentSeries()
+    public private(set) var netOut = RecentSeries()
+    public private(set) var power = RecentSeries()
+    public private(set) var battery = RecentSeries()
+    public private(set) var temperature = RecentSeries()
 
     mutating func append(_ snapshot: SystemSnapshot) {
-        cpu.append(snapshot.cpu.total)
-        cpuUser.append(snapshot.cpu.user)
-        cpuSystem.append(snapshot.cpu.system)
-        memory.append(snapshot.memory.usedFraction)
-        gpu.append(snapshot.gpu.utilization)
-        diskRead.append(snapshot.disk.readRate)
-        diskWrite.append(snapshot.disk.writeRate)
-        netIn.append(snapshot.network.inRate)
-        netOut.append(snapshot.network.outRate)
-        power.append(snapshot.battery.systemPower)
-        battery.append(snapshot.battery.charge)
-        temperature.append(snapshot.sensors.cpuTemperature ?? 0)
+        func value(_ reader: Reader, _ value: Double) -> Double? { snapshot.status(of: reader) == .working ? value : nil }
+        cpu.append(value(.cpu, snapshot.cpu.total))
+        cpuUser.append(value(.cpu, snapshot.cpu.user))
+        cpuSystem.append(value(.cpu, snapshot.cpu.system))
+        memory.append(value(.memory, snapshot.memory.usedFraction))
+        gpu.append(value(.gpu, snapshot.gpu.utilization))
+        diskRead.append(value(.disk, snapshot.disk.readRate))
+        diskWrite.append(value(.disk, snapshot.disk.writeRate))
+        netIn.append(value(.network, snapshot.network.inRate))
+        netOut.append(value(.network, snapshot.network.outRate))
+        power.append(value(.battery, snapshot.battery.systemPower))
+        battery.append(snapshot.battery.isPresent ? value(.battery, snapshot.battery.charge) : nil)
+        temperature.append(snapshot.sensors.cpuTemperature)
     }
 }
 
@@ -186,11 +188,12 @@ private final class Sampler: @unchecked Sendable {
     private lazy var batterySampler = BatterySampler()
     private lazy var sensorSampler = SensorSampler()
     private lazy var peripheralSampler = PeripheralBatterySampler()
-    private lazy var machineName = (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? Host.current().localizedName ?? "Mac"
+    private lazy var machineName = (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
     private var tick = 0
     private var lastSample: TimeInterval = -.infinity
     private var lastSensors = SensorStats()
     private var lastPeripherals: [PeripheralBattery] = []
+    private var peripheralsStatus = ReaderStatus.starting
 
     init(consumers: [Monitor.Consumer]) { self.consumers = consumers }
 
@@ -228,21 +231,32 @@ private final class Sampler: @unchecked Sendable {
         snapshot.uptime = now
         snapshot.machineName = machineName
         snapshot.cpu = cpuSampler.sample()
+        snapshot.readers[.cpu] = cpuSampler.status
         snapshot.memory = memorySampler.sample()
+        snapshot.readers[.memory] = memorySampler.status
         snapshot.disk = diskSampler.sample()
+        snapshot.readers[.disk] = diskSampler.status
         snapshot.network = networkSampler.sample()
+        snapshot.readers[.network] = networkSampler.status
         snapshot.battery = batterySampler.sample()
+        snapshot.readers[.battery] = batterySampler.status
         let gpu = gpuSampler.sample()
         snapshot.gpu = gpu.stats
+        snapshot.readers[.gpu] = gpuSampler.status
 
         // Temperatures and accessory batteries change slowly.
         if tick % 2 == 1 { lastSensors = sensorSampler.sample() }
-        if tick % 6 == 1 { lastPeripherals = peripheralSampler.sample() }
+        if tick % 6 == 1 || peripheralsStatus == .starting { (lastPeripherals, peripheralsStatus) = (peripheralSampler.sample(), peripheralSampler.status) }
         snapshot.sensors = lastSensors
         snapshot.peripherals = lastPeripherals
+        snapshot.readers[.sensors] = sensorSampler.status
+        snapshot.readers[.peripherals] = peripheralsStatus
 
         var processes = processSampler.sample()
-        let network = processNetwork.rates()
+        let (network, networkStatus) = processNetwork.sample()
+        snapshot.readers[.processes] = processSampler.status
+        snapshot.readers[.otherUsersProcesses] = processSampler.hiddenStatus
+        snapshot.readers[.processNetwork] = networkStatus
         for index in processes.indices {
             let pid = processes[index].pid
             if let rates = network[pid] {
@@ -254,6 +268,7 @@ private final class Sampler: @unchecked Sendable {
         snapshot.processCount = processes.count
         snapshot.apps = grouper.group(processes)
         snapshot.projects = projectDetector.projects(from: processes, now: snapshot.date)
+        snapshot.readers[.projects] = .working
 
         for consumer in consumers { consumer(snapshot) }
         publish?(snapshot)

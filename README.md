@@ -28,6 +28,7 @@ history.flush()
 sessions.end("quit")
 ```
 
+Figures of a reader that fails are zero, so check `snapshot.status(of:)` before showing them.
 `ProcessControl` acts at once: ask the user first.
 
 From `SpeculaCore/`:

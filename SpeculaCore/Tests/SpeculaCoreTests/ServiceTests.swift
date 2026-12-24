@@ -47,6 +47,21 @@ struct HistoryStoreTests {
         #expect(store.networkBytes(since: Date(timeIntervalSince1970: start)).received <= 17_000)
     }
 
+    @Test func leavesAGapWhileAReaderIsBroken() {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HistoryStore(url: directory.appendingPathComponent("history.sqlite"))
+        let start = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 - 600
+        for second in stride(from: 0.0, to: 120, by: 5) {
+            var sample = snapshot(at: start + second)
+            sample.cpu.user = second < 60 ? 0.5 : 0
+            sample.readers[.cpu] = second < 60 ? .working : .failed("test")
+            store.record(sample)
+        }
+        store.flush()
+        #expect(store.average(.cpu, since: Date(timeIntervalSince1970: start)) == 0.5)
+    }
+
     @Test func recreatesADamagedFile() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -138,5 +153,16 @@ struct MonitorTests {
         let count = consumed.count
         try await Task.sleep(for: .seconds(1.2))
         #expect(consumed.count == count)
+    }
+
+    @Test func everyReaderWorksOnThisMac() async throws {
+        let monitor = Monitor(interactiveInterval: 0.5, backgroundInterval: 0.5)
+        monitor.start()
+        defer { monitor.stop() }
+        let all = Set(Reader.allCases)
+        func working() -> Set<Reader> { all.filter { monitor.snapshot.status(of: $0) == .working } }
+        for _ in 0..<150 where working() != all { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(all.subtracting(working()).isEmpty, "\(monitor.snapshot.readers)")
+        #expect(monitor.snapshot.unattributedCPUPercent != nil)
     }
 }

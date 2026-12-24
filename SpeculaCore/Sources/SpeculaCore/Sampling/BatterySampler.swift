@@ -14,6 +14,8 @@ final class BatterySampler {
     private var smartBattery: io_service_t = 0
     private var lookedUpSmartBattery = false
 
+    private(set) var status = ReaderStatus.starting
+
     init() {}
 
     deinit {
@@ -35,8 +37,10 @@ final class BatterySampler {
     // MARK: - IOPowerSources
 
     private func readPowerSources(into stats: inout BatteryStats) {
+        status = .failed("macOS returned no power sources")
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return }
+        status = .working  // A Mac without a battery has an empty list.
 
         stats.isPluggedIn = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? == kIOPSACPowerValue
 

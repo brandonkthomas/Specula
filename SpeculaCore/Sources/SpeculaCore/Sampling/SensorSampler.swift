@@ -29,6 +29,8 @@ final class SensorSampler {
     private var fans: [FanInfo] = []
     private var fanLimitsRefreshed = Date.distantPast
 
+    private(set) var status = ReaderStatus.starting
+
     init() {
         var value: Int32 = 0
         var size = MemoryLayout<Int32>.size
@@ -127,6 +129,7 @@ final class SensorSampler {
         stats.cpuTemperature = cpuValues.isEmpty ? nil : cpuValues.average
         stats.gpuTemperature = gpuValues.isEmpty ? nil : gpuValues.average
         stats.fans = readFans()
+        status = stats.temperatures.isEmpty && stats.fans.isEmpty ? .failed("no readable sensors") : .working
         return stats
     }
 

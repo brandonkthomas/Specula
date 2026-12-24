@@ -39,6 +39,9 @@ monitor.observe { snapshot in
         print(String(format: "\ncpu %.0f%% of a core, attributed %.0f%% (%.0f%%)  processes %d: full %d, basic %d, none %d",
                      total, attributed, attributed / max(total, 1) * 100, processes.count,
                      details[.full] ?? 0, details[.basic] ?? 0, details[.none] ?? 0))
+        for reader in Reader.allCases where snapshot.status(of: reader) != .working {
+            print("  \(reader.rawValue): \(snapshot.status(of: reader))")
+        }
         for app in snapshot.topApps(by: .cpu, limit: 6) {
             let finished = app.processes.reduce(0) { $0 + $1.exitedChildrenCPUPercent }
             print("  " + app.name.padding(toLength: 28, withPad: " ", startingAt: 0)

@@ -11,6 +11,7 @@ import Foundation
 final class CPUSampler {
     private var previousTicks: [[UInt32]] = []
     private let staticInfo: CPUStats
+    private(set) var status = ReaderStatus.starting
 
     init() {
         var info = CPUStats()
@@ -39,7 +40,8 @@ final class CPUSampler {
         if getloadavg(&loads, 3) == 3 { stats.loadAverage = loads }
 
         let ticks = Self.coreTicks()
-        guard ticks.count == previousTicks.count else {
+        guard !ticks.isEmpty, ticks.count == previousTicks.count else {
+            status = ticks.isEmpty ? .failed("macOS returned no CPU load") : .starting
             previousTicks = ticks
             return stats
         }
@@ -65,6 +67,7 @@ final class CPUSampler {
             stats.system = system / total
         }
         stats.perCore = perCore
+        status = .working
         return stats
     }
 

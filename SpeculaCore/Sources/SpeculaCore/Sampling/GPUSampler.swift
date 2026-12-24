@@ -28,11 +28,14 @@ final class GPUSampler {
     private var clientOwners: [UInt64: Int32?] = [:]
     private var previousTime: UInt64?
 
+    private(set) var status = ReaderStatus.starting
+
     init() {}
 
     func sample() -> (stats: GPUStats, perProcess: [Int32: Double]) {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS else {
+            status = .failed("macOS returned no GPU")
             return (GPUStats(), [:])
         }
         defer { IOObjectRelease(iterator) }
@@ -47,6 +50,8 @@ final class GPUSampler {
             if best == nil || stats.utilization > best!.utilization { best = stats }
             collectClients(of: accelerator, into: &clients)
         }
+
+        if best == nil { status = .failed("macOS returned no GPU") }
 
         var perProcess: [Int32: Double] = [:]
         if let previousTime, now > previousTime {
@@ -88,6 +93,9 @@ final class GPUSampler {
             let memory = performance["In use system memory"] as? NSNumber
                 ?? performance["vramUsedBytes"] as? NSNumber
             stats.memoryInUse = memory?.uint64Value ?? 0
+            status = performance["Device Utilization %"] == nil ? .failed("the GPU reports no utilization") : .working
+        } else {
+            status = .failed("the GPU reports no statistics")
         }
         return stats
     }
