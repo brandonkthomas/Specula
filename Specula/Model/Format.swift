@@ -1,0 +1,47 @@
+//
+//  Format.swift
+//  Specula
+//
+
+import Foundation
+
+enum Format {
+    static func percent(_ fraction: Double, digits: Int = 0) -> String {
+        fraction.formatted(.percent.precision(.fractionLength(digits)))
+    }
+
+    /// Memory, in units of 1024 as Activity Monitor counts it.
+    static func bytes(_ bytes: UInt64) -> String { size(Double(bytes), unit: 1_024) }
+
+    /// Storage, in units of 1000 as Finder counts it.
+    static func storage(_ bytes: UInt64) -> String { size(Double(bytes), unit: 1_000) }
+
+    static func rate(_ bytesPerSecond: Double) -> String {
+        // Below a kilobyte the figure only flickers.
+        "\(size(bytesPerSecond < 1_000 ? 0 : bytesPerSecond, unit: 1_000))/s"
+    }
+
+    /// Three digits at most, to fit narrow places: "29.6 GB", "460 GB".
+    private static func size(_ bytes: Double, unit: Double) -> String {
+        let names = ["KB", "MB", "GB", "TB"]
+        var value = bytes / unit
+        var index = 0
+        while value >= 999.5, index < names.count - 1 {
+            value /= unit
+            index += 1
+        }
+        // Fractions of a kilobyte would only flicker.
+        let number = index == 0 ? value.formatted(.number.precision(.fractionLength(0)))
+            : value.formatted(.number.precision(.significantDigits(1...3)))
+        return "\(number) \(names[index])"
+    }
+
+    static func watts(_ watts: Double) -> String {
+        "\(watts.formatted(.number.precision(.fractionLength(1)))) W"
+    }
+
+    static func temperature(_ celsius: Double) -> String {
+        Measurement(value: celsius, unit: UnitTemperature.celsius)
+            .formatted(.measurement(width: .abbreviated, numberFormatStyle: .number.precision(.fractionLength(0))))
+    }
+}

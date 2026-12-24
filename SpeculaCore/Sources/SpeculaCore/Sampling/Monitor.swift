@@ -11,54 +11,6 @@ import AppKit
 import IOKit
 import SystemConfiguration
 
-/// A short in-memory history for live graphs, one value per sample; nil where there was no reading.
-public struct RecentSeries: Sendable {
-    public private(set) var values: [Double?] = []
-    public let capacity: Int
-
-    init(capacity: Int = 150) { self.capacity = capacity }
-
-    mutating func append(_ value: Double?) {
-        values.append(value)
-        if values.count > capacity { values.removeFirst(values.count - capacity) }
-    }
-
-    /// The latest value; nil if the latest sample had none.
-    public var last: Double? { values.last ?? nil }
-    public var max: Double? { values.lazy.compactMap { $0 }.max() }
-}
-
-public struct RecentHistory: Sendable {
-    public private(set) var cpu = RecentSeries()
-    public private(set) var cpuUser = RecentSeries()
-    public private(set) var cpuSystem = RecentSeries()
-    public private(set) var memory = RecentSeries()
-    public private(set) var gpu = RecentSeries()
-    public private(set) var diskRead = RecentSeries()
-    public private(set) var diskWrite = RecentSeries()
-    public private(set) var netIn = RecentSeries()
-    public private(set) var netOut = RecentSeries()
-    public private(set) var power = RecentSeries()
-    public private(set) var battery = RecentSeries()
-    public private(set) var temperature = RecentSeries()
-
-    mutating func append(_ snapshot: SystemSnapshot) {
-        func value(_ reader: Reader, _ value: Double) -> Double? { snapshot.status(of: reader) == .working ? value : nil }
-        cpu.append(value(.cpu, snapshot.cpu.total))
-        cpuUser.append(value(.cpu, snapshot.cpu.user))
-        cpuSystem.append(value(.cpu, snapshot.cpu.system))
-        memory.append(value(.memory, snapshot.memory.usedFraction))
-        gpu.append(value(.gpu, snapshot.gpu.utilization))
-        diskRead.append(value(.disk, snapshot.disk.readRate))
-        diskWrite.append(value(.disk, snapshot.disk.writeRate))
-        netIn.append(value(.network, snapshot.network.inRate))
-        netOut.append(value(.network, snapshot.network.outRate))
-        power.append(value(.battery, snapshot.battery.systemPower))
-        battery.append(snapshot.battery.isPresent ? value(.battery, snapshot.battery.charge) : nil)
-        temperature.append(snapshot.sensors.cpuTemperature)
-    }
-}
-
 @MainActor
 public final class Monitor {
     public struct Token: Hashable, Sendable { fileprivate let id = UUID() }

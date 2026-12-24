@@ -52,7 +52,8 @@ public struct AlertSettings: Codable, Equatable, Sendable {
 }
 
 /// Something worth telling the user. Alerts about the whole Mac use the app id `AlertEngine.systemAppID`.
-public struct AppAlert: Sendable {
+public struct AppAlert: Identifiable, Sendable {
+    public let id = UUID()
     public var appID: String
     public var appName: String
     public var metric: Metric

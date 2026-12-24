@@ -1,0 +1,231 @@
+//
+//  AppletMetric.swift
+//  Specula
+//
+//  What the applet and the menu bar can show, and how: names, colors, figures.
+//
+
+import SpeculaCore
+import SwiftUI
+
+enum AppletMetric: String, CaseIterable, Identifiable {
+    case cpu, memory, network, disk, gpu, energy
+
+    var id: Self { self }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .cpu: "CPU"
+        case .memory: "Memory"
+        case .network: "Network"
+        case .disk: "Disk"
+        case .gpu: "GPU"
+        case .energy: "Energy"
+        }
+    }
+
+    /// For the menu bar, where every point counts.
+    var shortTitle: LocalizedStringResource {
+        switch self {
+        case .cpu: "CPU"
+        case .memory: "RAM"
+        case .network: "NET"
+        case .disk: "DISK"
+        case .gpu: "GPU"
+        case .energy: "PWR"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .cpu: "cpu"
+        case .memory: "memorychip"
+        case .network: "network"
+        case .disk: "internaldrive"
+        case .gpu: "cube.transparent"
+        case .energy: "bolt.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .cpu: .blue
+        case .memory: .green
+        case .network: .purple
+        case .disk: .orange
+        case .gpu: .pink
+        case .energy: .yellow
+        }
+    }
+
+    /// The second half of a two-sided graph.
+    var secondaryColor: Color {
+        switch self {
+        case .cpu: .cyan
+        case .network: .blue
+        case .disk: .teal
+        case .memory, .gpu, .energy: color
+        }
+    }
+
+    /// The figure of an app in SpeculaCore.
+    var appMetric: Metric {
+        switch self {
+        case .cpu: .cpu
+        case .memory: .memory
+        case .network: .network
+        case .disk: .disk
+        case .gpu: .gpu
+        case .energy: .battery
+        }
+    }
+
+    // MARK: - System figures
+
+    private var systemReader: Reader {
+        switch self {
+        case .cpu: .cpu
+        case .memory: .memory
+        case .network: .network
+        case .disk: .disk
+        case .gpu: .gpu
+        case .energy: .battery
+        }
+    }
+
+    private var appReader: Reader { self == .network ? .processNetwork : .processes }
+
+    func systemStatus(in snapshot: SystemSnapshot) -> ReaderStatus { snapshot.status(of: systemReader) }
+    func appStatus(in snapshot: SystemSnapshot) -> ReaderStatus {
+        let list = snapshot.status(of: .processes)
+        return list == .working ? snapshot.status(of: appReader) : list
+    }
+
+    /// The headline figure; nil while there is none.
+    func value(in snapshot: SystemSnapshot) -> String? {
+        guard systemStatus(in: snapshot) == .working else { return nil }
+        return switch self {
+        case .cpu: Format.percent(snapshot.cpu.total)
+        case .memory: Format.percent(snapshot.memory.usedFraction)
+        case .network: Format.rate(snapshot.network.inRate + snapshot.network.outRate)
+        case .disk: Format.rate(snapshot.disk.readRate + snapshot.disk.writeRate)
+        case .gpu: Format.percent(snapshot.gpu.utilization)
+        case .energy: Format.watts(snapshot.battery.systemPower)
+        }
+    }
+
+    /// The widest text `value(in:)` usually gives, to keep the menu bar from shifting around.
+    var widestValue: String {
+        switch self {
+        case .cpu, .memory, .gpu: "100%"
+        case .network, .disk: "888 MB/s"
+        case .energy: "88.8 W"
+        }
+    }
+
+    /// One line of context under the headline.
+    func detail(in snapshot: SystemSnapshot) -> String {
+        switch self {
+        case .cpu:
+            snapshot.cpu.clusters.map { "\($0.logicalCores) \($0.name)" }.filter { !$0.hasSuffix(" ") }.formatted(.list(type: .and, width: .narrow))
+        case .memory: "\(Format.bytes(snapshot.memory.used)) of \(Format.bytes(snapshot.memory.total))"
+        case .network: snapshot.network.interfaceKind
+        case .disk: snapshot.disk.rootVolume?.name ?? ""
+        case .gpu: snapshot.gpu.name
+        case .energy: snapshot.battery.isPresent ? Format.percent(snapshot.battery.charge) : ""
+        }
+    }
+
+    // MARK: - Per app
+
+    func appValue(_ value: Double) -> String {
+        switch self {
+        case .cpu, .gpu: Format.percent(value / 100, digits: 1)
+        case .memory: Format.bytes(UInt64(value))
+        case .network, .disk: Format.rate(value)
+        case .energy: Format.watts(value)
+        }
+    }
+
+    /// Anything less is shown as zero, so the app isn't worth listing.
+    var minimumAppValue: Double {
+        switch self {
+        case .cpu, .gpu, .energy: 0.05
+        case .memory: 1
+        case .network, .disk: 1_000
+        }
+    }
+
+    /// An app's figure in the two parts the graph shows.
+    func appParts(_ app: AppGroup) -> (primary: Double, secondary: Double) {
+        switch self {
+        case .network: (app.netInRate, app.netOutRate)
+        case .disk: (app.diskReadRate, app.diskWriteRate)
+        case .cpu, .memory, .gpu, .energy: (app.value(for: appMetric), 0)
+        }
+    }
+
+    // MARK: - Graph
+
+    /// The value a bar of full height stands for, at least.
+    private var minimumScale: Double {
+        switch self {
+        case .cpu, .gpu: 0.1
+        case .memory: 1
+        case .network, .disk: 10_000
+        case .energy: 5
+        }
+    }
+
+    private func graphValue(_ value: Double) -> String {
+        switch self {
+        case .cpu, .memory, .gpu: Format.percent(value)
+        case .network, .disk: Format.rate(value)
+        case .energy: Format.watts(value)
+        }
+    }
+
+    func graph(from recent: RecentHistory, endingAt date: Date) -> GraphData {
+        func averages(_ series: RecentSeries) -> [Double?] {
+            series.averages(count: GraphData.barCount, width: GraphData.span / Double(GraphData.barCount), endingAt: date)
+        }
+        let primary: [Double?]
+        var secondary: [Double?]?
+        switch self {
+        case .cpu: (primary, secondary) = (averages(recent.cpuUser), averages(recent.cpuSystem))
+        case .memory: primary = averages(recent.memory)
+        case .network: (primary, secondary) = (averages(recent.netIn), averages(recent.netOut))
+        case .disk: (primary, secondary) = (averages(recent.diskRead), averages(recent.diskWrite))
+        case .gpu: primary = averages(recent.gpu)
+        case .energy: primary = averages(recent.power)
+        }
+        let highest = primary.compactMap { $0 }.max(), lowest = secondary?.compactMap { $0 }.max()
+        return GraphData(
+            primary: primary, secondary: secondary,
+            scale: max(minimumScale, highest ?? 0, lowest ?? 0),
+            primaryPeak: highest.map(graphValue), secondaryPeak: lowest.map(graphValue))
+    }
+
+    /// What the two halves of the graph mean; nil when there is only one.
+    var graphLegend: (primary: LocalizedStringResource, secondary: LocalizedStringResource)? {
+        switch self {
+        case .cpu: ("User", "System")
+        case .network: ("In", "Out")
+        case .disk: ("Read", "Write")
+        case .memory, .gpu, .energy: nil
+        }
+    }
+}
+
+struct GraphData: Equatable {
+    static let barCount = 30
+    static let span: TimeInterval = 5 * 60
+
+    /// Oldest first; nil where nothing was measured.
+    var primary: [Double?]
+    /// Drawn downward from the middle.
+    var secondary: [Double?]?
+    var scale: Double
+    var primaryPeak: String?
+    var secondaryPeak: String?
+}

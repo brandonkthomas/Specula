@@ -170,7 +170,7 @@ struct MonitorTests {
         #expect(monitor.snapshot.status(of: .processes) == .working)
         #expect(monitor.snapshot.status(of: .volumes) == .working)
         #expect(monitor.recent.diskRead.last == nil)
-        #expect(monitor.recent.cpu.last != nil)
+        #expect(monitor.recent.cpuUser.last != nil)
 
         let start = ProcessInfo.processInfo.systemUptime
         monitor.stop()
