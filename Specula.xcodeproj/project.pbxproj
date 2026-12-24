@@ -60,6 +60,7 @@
 				D14E17654945B695070F540A /* Sources */,
 				768B36154E839DEE8E618050 /* Frameworks */,
 				08F1DF45792962AC75020B5B /* Resources */,
+				3C7E1B9A52D84F06A1E95D27 /* Set build number from commit count */,
 			);
 			buildRules = (
 			);
@@ -123,6 +124,25 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		3C7E1B9A52D84F06A1E95D27 /* Set build number from commit count */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Set build number from commit count";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "PLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n# A download without git history keeps the number from the build settings.\nif ! COUNT=$(git -C \"${SRCROOT}\" rev-list --count HEAD); then\n  echo \"warning: no git history, so the build number is ${CURRENT_PROJECT_VERSION}\"\n  exit 0\nfi\nif [ \"$(/usr/libexec/PlistBuddy -c \"Print :CFBundleVersion\" \"${PLIST}\")\" != \"${COUNT}\" ]; then\n  /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion ${COUNT}\" \"${PLIST}\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		D14E17654945B695070F540A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -167,6 +187,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -196,6 +217,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;

@@ -58,11 +58,15 @@ private struct AppHeader: View {
                 .resizable()
                 .frame(width: 64, height: 64)
                 .accessibilityHidden(true)
-            Text("Specula \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")",
-                 comment: "App name and version number")
+            Text("Specula \(info("CFBundleShortVersionString")) (\(info("CFBundleVersion")))",
+                 comment: "App name, version number and build number")
                 .font(.title3.weight(.semibold))
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 16)
+    }
+
+    private func info(_ key: String) -> String {
+        Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "?"
     }
 }
