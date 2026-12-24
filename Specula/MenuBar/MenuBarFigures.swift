@@ -50,18 +50,18 @@ private struct MenuBarFigure: View {
             HStack(spacing: 3) {
                 Image(systemName: item.module.symbol)
                     .font(.system(size: 12, weight: .medium))
-                SteadyText(text: item.value, widest: item.module.widestValue)
+                SteadyText(text: item.value, usual: item.module.usualValue)
                     .font(.system(size: 12, weight: .medium))
             }
         case .stacked:
             VStack(spacing: -1) {
                 Text(item.module.shortTitle)
                     .font(.system(size: 8, weight: .semibold))
-                SteadyText(text: item.value, widest: item.module.widestValue, alignment: .center)
+                SteadyText(text: item.value, usual: item.module.usualValue, alignment: .center)
                     .font(.system(size: 11, weight: .medium))
             }
         case .value:
-            SteadyText(text: item.value, widest: item.module.widestValue)
+            SteadyText(text: item.value, usual: item.module.usualValue)
                 .font(.system(size: 13, weight: .medium))
         case .bar:
             HStack(spacing: 2) {
@@ -150,15 +150,15 @@ private struct MenuBarBox<Content: View>: View {
     }
 }
 
-/// Takes up the room of its widest value, so that the items beside it stay put.
+/// Takes up at least the room of its usual value, so that the items beside it stay put.
 private struct SteadyText: View {
     let text: String
-    let widest: String
+    let usual: String
     var alignment: Alignment = .leading
 
     var body: some View {
         ZStack(alignment: alignment) {
-            Text(widest).hidden()
+            Text(usual).hidden()
             Text(text)
         }
         .monospacedDigit()

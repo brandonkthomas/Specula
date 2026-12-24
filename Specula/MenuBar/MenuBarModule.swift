@@ -56,13 +56,13 @@ enum MenuBarModule: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The widest text the value usually takes, to keep the menu bar from shifting around.
-    var widestValue: String {
+    /// The room kept for the value, to keep the menu bar from shifting around. Rare wider ones take more.
+    var usualValue: String {
         switch self {
-        case .cpu, .memory, .gpu: "100%"
-        case .network, .disk: "888 MB/s"
+        case .cpu, .memory, .gpu: "88%"
+        case .network, .disk: "888 KB/s"
         case .energy: "88.8 W"
-        case .temperature: "188°"
+        case .temperature: "88°"
         }
     }
 
