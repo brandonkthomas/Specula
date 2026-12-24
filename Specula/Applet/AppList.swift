@@ -10,7 +10,8 @@ struct AppList: View {
     let metric: AppletMetric
     /// Busiest first.
     let apps: [AppUsage]
-    /// The list is always this many rows high, so that the window doesn't change size as apps come and go.
+    /// The list is always this many rows high, so that the window doesn't change size as apps come and go,
+    /// unless the screen is too small; then it is as high as fits, and scrolls.
     let visibleCount: Int
     let emptyText: LocalizedStringResource
     /// The app under the pointer.
@@ -18,6 +19,7 @@ struct AppList: View {
 
     /// Rows shown at once while searching.
     static let searchCount = 10
+    private static let minimumCount = 3
 
     var body: some View {
         let highest = max(apps.first?.value(for: metric.appMetric) ?? 0, metric.minimumAppValue)
@@ -40,6 +42,8 @@ struct AppList: View {
                     .frame(height: AppRow.height)
             }
         }
-        .frame(height: CGFloat(visibleCount) * AppRow.height)
+        .frame(minHeight: CGFloat(Self.minimumCount) * AppRow.height,
+               idealHeight: CGFloat(visibleCount) * AppRow.height,
+               maxHeight: CGFloat(visibleCount) * AppRow.height)
     }
 }

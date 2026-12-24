@@ -58,7 +58,7 @@ struct MetricCard: View {
                     SearchField(query: Binding { query ?? "" } set: { if query != nil { query = $0 } }) { query = nil }
                 }
                 AppList(metric: metric, apps: apps,
-                        visibleCount: query == nil ? appCount : AppList.searchCount,
+                        visibleCount: query == nil ? appCount : max(appCount, AppList.searchCount),
                         emptyText: query == nil ? "No activity" : "No results",
                         hovered: $hoveredApp)
             }

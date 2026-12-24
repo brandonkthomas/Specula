@@ -57,19 +57,24 @@ private struct AppletWindow<Content: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        content
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
-                withAnimation(height == nil || reduceMotion ? nil : .unfold) { height = newHeight }
+        // The content is offered the whole panel, so that it can tell how much room there is; it takes what it needs.
+        Color.clear
+            .overlay(alignment: .top) {
+                content
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                        withAnimation(height == nil || reduceMotion ? nil : .unfold) { height = newHeight }
+                    }
+                    .background(alignment: .top) {
+                        MenuMaterial(cornerRadius: Self.cornerRadius)
+                            .frame(height: height)
+                    }
+                    .overlay(alignment: .top) {
+                        shape.strokeBorder(.primary.opacity(0.15))
+                            .frame(height: height)
+                            .allowsHitTesting(false)
+                    }
+                    .mask(alignment: .top) { shape.frame(height: height) }
             }
-            .frame(height: height, alignment: .top)
-            .background { MenuMaterial(cornerRadius: Self.cornerRadius) }
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(.primary.opacity(0.15))
-                    .allowsHitTesting(false)
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
     }
 }

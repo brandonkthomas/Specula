@@ -81,7 +81,7 @@ final class Preferences {
     /// The metric last looked at in the applet.
     var selectedMetric: AppletMetric { didSet { defaults.set(selectedMetric.rawValue, forKey: "applet.selected") } }
 
-    static let appCountRange = 3...10
+    static let appCounts = [3, 5, 10, 15, 20]
 
     /// How a module looks in the menu bar.
     subscript(styleOf module: MenuBarModule) -> MenuBarStyle {
@@ -104,7 +104,7 @@ final class Preferences {
         appletMetrics = arrangement("applet.metrics", Arrangement(visible: AppletMetric.allCases))
         appletTiles = arrangement("applet.tiles", Arrangement(visible: [.network, .memory, .temperature, .storage]))
         let count = defaults.object(forKey: "applet.appCount") as? Int ?? 5
-        appCount = min(max(count, Self.appCountRange.lowerBound), Self.appCountRange.upperBound)
+        appCount = Self.appCounts.min { abs($0 - count) < abs($1 - count) } ?? 5
         showsSystem = defaults.object(forKey: "applet.showsSystem") as? Bool ?? true
         showsAlerts = defaults.object(forKey: "applet.showsAlerts") as? Bool ?? true
         updateInterval = UpdateInterval(rawValue: defaults.integer(forKey: "updateInterval")) ?? .two

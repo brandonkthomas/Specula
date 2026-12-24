@@ -85,9 +85,10 @@ private struct AppletSettings: View {
                 ArrangementList(arrangement: $preferences.appletTiles, title: \.title, symbol: \.symbol) { _ in EmptyView() }
             }
             Section {
-                Stepper(value: $preferences.appCount, in: Preferences.appCountRange) {
-                    LabeledContent("Apps shown", value: preferences.appCount, format: .number)
+                Picker("Top apps", selection: $preferences.appCount) {
+                    ForEach(Preferences.appCounts, id: \.self) { Text($0, format: .number).tag($0) }
                 }
+                .pickerStyle(.segmented)
                 Toggle("Include macOS", isOn: $preferences.showsSystem)
                 Toggle("Show recent alerts", isOn: $preferences.showsAlerts)
                 Picker("Temperature", selection: $preferences.temperatureUnit) {
