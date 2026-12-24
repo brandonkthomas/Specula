@@ -16,8 +16,7 @@ struct AppletFooter: View {
                 if let hovered {
                     Text(hovered.title)
                 } else {
-                    Text("Specula \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")",
-                         comment: "App name and version number")
+                    Text(verbatim: "Specula")
                         .foregroundStyle(.secondary)
                 }
             }

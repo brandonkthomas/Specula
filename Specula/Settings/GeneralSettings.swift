@@ -11,38 +11,57 @@ struct GeneralSettings: View {
     @Bindable var loginItem: LoginItem
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Launch at login", isOn: $loginItem.isEnabled)
-            } footer: {
-                if loginItem.status == .requiresApproval {
-                    HStack {
-                        Text("Turned off in System Settings.")
-                        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
-                            .buttonStyle(.link)
-                    }
-                } else if let problem = loginItem.problem {
-                    Text(problem)
-                }
-            }
-            Section {
-                Picker("Temperature", selection: $preferences.temperatureUnit) {
-                    ForEach(TemperatureUnit.allCases) { Text($0.symbol).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Picker("Update every", selection: $preferences.updateInterval) {
-                    ForEach(UpdateInterval.allCases) { interval in
-                        Text(Duration.seconds(interval.rawValue), format: .units(allowed: [.seconds], width: .wide)).tag(interval)
+        VStack(spacing: 0) {
+            AppHeader()
+            Form {
+                Section {
+                    Toggle("Launch at login", isOn: $loginItem.isEnabled)
+                } footer: {
+                    if loginItem.status == .requiresApproval {
+                        HStack {
+                            Text("Turned off in System Settings.")
+                            Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                                .buttonStyle(.link)
+                        }
+                    } else if let problem = loginItem.problem {
+                        Text(problem)
                     }
                 }
-            } footer: {
-                Text("While closed, the menu bar updates every 5 seconds.")
+                Section {
+                    Picker("Temperature", selection: $preferences.temperatureUnit) {
+                        ForEach(TemperatureUnit.allCases) { Text($0.symbol).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Update every", selection: $preferences.updateInterval) {
+                        ForEach(UpdateInterval.allCases) { interval in
+                            Text(Duration.seconds(interval.rawValue), format: .units(allowed: [.seconds], width: .wide)).tag(interval)
+                        }
+                    }
+                } footer: {
+                    Text("While closed, the menu bar updates every 5 seconds.")
+                }
             }
+            .formStyle(.grouped)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
         // It may have been changed in System Settings meanwhile.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in loginItem.refresh() }
         .onAppear { loginItem.refresh() }
+    }
+}
+
+private struct AppHeader: View {
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 80, height: 80)
+                .accessibilityHidden(true)
+            Text("Specula \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")",
+                 comment: "App name and version number")
+                .font(.title3.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 16)
     }
 }
