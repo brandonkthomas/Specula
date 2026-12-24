@@ -86,6 +86,10 @@ private struct AppletSettings: View {
                 }
                 Toggle("Include macOS", isOn: $preferences.showsSystem)
                 Toggle("Show recent alerts", isOn: $preferences.showsAlerts)
+                Picker("Temperature", selection: $preferences.temperatureUnit) {
+                    ForEach(TemperatureUnit.allCases) { Text($0.symbol).tag($0) }
+                }
+                .pickerStyle(.segmented)
                 Picker("Update every", selection: $preferences.updateInterval) {
                     ForEach(UpdateInterval.allCases) { interval in
                         Text(Duration.seconds(interval.rawValue), format: .units(allowed: [.seconds], width: .wide)).tag(interval)

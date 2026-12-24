@@ -35,7 +35,7 @@ enum AppletTile: String, CaseIterable, Identifiable {
         }
     }
 
-    func content(in snapshot: SystemSnapshot) -> TileContent {
+    func content(in snapshot: SystemSnapshot, temperatureUnit: TemperatureUnit) -> TileContent {
         func when(_ reader: Reader, _ content: () -> TileContent) -> TileContent {
             snapshot.status(of: reader) == .working ? content() : TileContent(value: "–")
         }
@@ -49,7 +49,7 @@ enum AppletTile: String, CaseIterable, Identifiable {
         }
         case .temperature: when(.sensors) {
             TileContent(caption: fanCaption(snapshot.sensors.fans),
-                        value: snapshot.sensors.cpuTemperature.map(Format.temperature) ?? "–")
+                        value: snapshot.sensors.cpuTemperature.map { Format.temperature($0, in: temperatureUnit) } ?? "–")
         }
         case .storage: when(.volumes) {
             TileContent(caption: snapshot.disk.rootVolume?.name ?? "", value: snapshot.disk.rootVolume.map { Format.storage($0.free) } ?? "–")

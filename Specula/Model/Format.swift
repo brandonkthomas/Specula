@@ -40,8 +40,8 @@ enum Format {
         "\(watts.formatted(.number.precision(.fractionLength(1)))) W"
     }
 
-    static func temperature(_ celsius: Double) -> String {
-        Measurement(value: celsius, unit: UnitTemperature.celsius)
-            .formatted(.measurement(width: .abbreviated, numberFormatStyle: .number.precision(.fractionLength(0))))
+    static func temperature(_ celsius: Double, in unit: TemperatureUnit) -> String {
+        Measurement(value: celsius, unit: UnitTemperature.celsius).converted(to: unit.unit)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0))))
     }
 }

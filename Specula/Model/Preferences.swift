@@ -28,6 +28,17 @@ enum UpdateInterval: Int, CaseIterable, Identifiable {
     var seconds: TimeInterval { TimeInterval(rawValue) }
 }
 
+enum TemperatureUnit: String, CaseIterable, Identifiable {
+    case celsius, fahrenheit
+
+    var id: Self { self }
+    var symbol: String { unit.symbol }
+    var unit: UnitTemperature { self == .celsius ? .celsius : .fahrenheit }
+
+    /// What the user's region, or their choice in System Settings, asks for.
+    static var preferred: Self { UnitTemperature(forLocale: .current) == .fahrenheit ? .fahrenheit : .celsius }
+}
+
 /// An ordered set of choices, some of them switched off. Keeps the place of what is off.
 struct Arrangement<Item: RawRepresentable & CaseIterable & Hashable>: Equatable where Item.RawValue == String {
     private(set) var order: [Item]
@@ -80,6 +91,7 @@ final class Preferences {
     var showsSystem: Bool { didSet { defaults.set(showsSystem, forKey: "applet.showsSystem") } }
     var showsAlerts: Bool { didSet { defaults.set(showsAlerts, forKey: "applet.showsAlerts") } }
     var updateInterval: UpdateInterval { didSet { defaults.set(updateInterval.rawValue, forKey: "updateInterval") } }
+    var temperatureUnit: TemperatureUnit { didSet { defaults.set(temperatureUnit.rawValue, forKey: "temperatureUnit") } }
     /// The metric last looked at in the applet.
     var selectedMetric: AppletMetric { didSet { defaults.set(selectedMetric.rawValue, forKey: "applet.selected") } }
 
@@ -101,6 +113,7 @@ final class Preferences {
         showsSystem = defaults.object(forKey: "applet.showsSystem") as? Bool ?? true
         showsAlerts = defaults.object(forKey: "applet.showsAlerts") as? Bool ?? true
         updateInterval = UpdateInterval(rawValue: defaults.integer(forKey: "updateInterval")) ?? .two
+        temperatureUnit = defaults.string(forKey: "temperatureUnit").flatMap(TemperatureUnit.init) ?? .preferred
         selectedMetric = defaults.string(forKey: "applet.selected").flatMap(AppletMetric.init) ?? .cpu
     }
 }

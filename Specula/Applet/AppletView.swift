@@ -38,7 +38,9 @@ struct AppletView: View {
             if preferences.showsAlerts {
                 AlertsCard(alerts: model.alerts)
             }
-            TileGrid(tiles: preferences.appletTiles.visible.map { TileGrid.Item(tile: $0, content: $0.content(in: snapshot)) })
+            TileGrid(tiles: preferences.appletTiles.visible.map {
+                TileGrid.Item(tile: $0, content: $0.content(in: snapshot, temperatureUnit: preferences.temperatureUnit))
+            })
             AppletFooter()
         }
         .padding(8)
