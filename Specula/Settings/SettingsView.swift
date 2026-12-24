@@ -9,9 +9,13 @@ import SwiftUI
 struct SettingsView: View {
     let model: AppModel
     let preferences: Preferences
+    let loginItem: LoginItem
 
     var body: some View {
         TabView {
+            Tab("General", systemImage: "gearshape") {
+                GeneralSettings(preferences: preferences, loginItem: loginItem)
+            }
             Tab("Menu Bar", systemImage: "menubar.rectangle") {
                 MenuBarSettings(model: model, preferences: preferences)
             }
@@ -91,17 +95,6 @@ private struct AppletSettings: View {
                 .pickerStyle(.segmented)
                 Toggle("Include macOS", isOn: $preferences.showsSystem)
                 Toggle("Show recent alerts", isOn: $preferences.showsAlerts)
-                Picker("Temperature", selection: $preferences.temperatureUnit) {
-                    ForEach(TemperatureUnit.allCases) { Text($0.symbol).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Picker("Update every", selection: $preferences.updateInterval) {
-                    ForEach(UpdateInterval.allCases) { interval in
-                        Text(Duration.seconds(interval.rawValue), format: .units(allowed: [.seconds], width: .wide)).tag(interval)
-                    }
-                }
-            } footer: {
-                Text("While closed, the menu bar updates every 5 seconds.")
             }
         }
         .formStyle(.grouped)
@@ -112,6 +105,6 @@ private struct AppletSettings: View {
 #if DEBUG
 #Preview {
     let preferences = Preferences(defaults: UserDefaults(suiteName: "preview")!)
-    SettingsView(model: .sample(preferences: preferences), preferences: preferences)
+    SettingsView(model: .sample(preferences: preferences), preferences: preferences, loginItem: LoginItem())
 }
 #endif

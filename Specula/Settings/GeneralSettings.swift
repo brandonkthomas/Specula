@@ -1,0 +1,48 @@
+//
+//  GeneralSettings.swift
+//  Specula
+//
+
+import ServiceManagement
+import SwiftUI
+
+struct GeneralSettings: View {
+    @Bindable var preferences: Preferences
+    @Bindable var loginItem: LoginItem
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Launch at login", isOn: $loginItem.isEnabled)
+            } footer: {
+                if loginItem.status == .requiresApproval {
+                    HStack {
+                        Text("Turned off in System Settings.")
+                        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                            .buttonStyle(.link)
+                    }
+                } else if let problem = loginItem.problem {
+                    Text(problem)
+                }
+            }
+            Section {
+                Picker("Temperature", selection: $preferences.temperatureUnit) {
+                    ForEach(TemperatureUnit.allCases) { Text($0.symbol).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker("Update every", selection: $preferences.updateInterval) {
+                    ForEach(UpdateInterval.allCases) { interval in
+                        Text(Duration.seconds(interval.rawValue), format: .units(allowed: [.seconds], width: .wide)).tag(interval)
+                    }
+                }
+            } footer: {
+                Text("While closed, the menu bar updates every 5 seconds.")
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+        // It may have been changed in System Settings meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in loginItem.refresh() }
+        .onAppear { loginItem.refresh() }
+    }
+}

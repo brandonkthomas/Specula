@@ -1,0 +1,42 @@
+//
+//  LoginItem.swift
+//  Specula
+//
+//  Whether macOS opens Specula at login. macOS keeps the setting, and the user can change it in
+//  System Settings as well, so it is read from there rather than remembered here.
+//
+
+import Observation
+import ServiceManagement
+
+@Observable
+final class LoginItem {
+    private(set) var status = SMAppService.mainApp.status
+    /// Why the last change failed.
+    private(set) var problem: String?
+
+    var isEnabled: Bool {
+        get { status == .enabled }
+        set { set(newValue) }
+    }
+
+    /// On unless the user says otherwise. Only the first launch turns it on: later, off means off.
+    func enableOnFirstLaunch(defaults: UserDefaults = .standard) {
+        let key = "loginItem.wasOffered"
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        set(true)
+    }
+
+    func refresh() { status = SMAppService.mainApp.status }
+
+    private func set(_ isEnabled: Bool) {
+        do {
+            if isEnabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+        refresh()
+    }
+}
