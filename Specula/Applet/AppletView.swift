@@ -48,33 +48,6 @@ struct AppletView: View {
     }
 }
 
-private struct AppletFooter: View {
-    @Environment(\.openSettings) private var openSettings
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text("Specula \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")",
-                 comment: "App name and version number")
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Settings", systemImage: "slider.horizontal.3") {
-                // An app without a Dock icon isn't brought forward by itself.
-                NSApp.activate()
-                openSettings()
-            }
-            .keyboardShortcut(",")
-            Button("Quit Specula", systemImage: "power") { NSApp.terminate(nil) }
-                .keyboardShortcut("q")
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.plain)
-        .imageScale(.large)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-    }
-}
-
 /// The rounded, outlined surface everything in the applet sits on.
 struct CardBackground: ViewModifier {
     var cornerRadius: CGFloat = 14
