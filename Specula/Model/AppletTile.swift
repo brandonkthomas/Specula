@@ -24,6 +24,17 @@ enum AppletTile: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The tab that says more.
+    var metric: AppletMetric {
+        switch self {
+        case .network: .network
+        case .memory: .memory
+        case .temperature, .load: .cpu
+        case .storage: .disk
+        case .battery: .energy
+        }
+    }
+
     var symbol: String {
         switch self {
         case .network: "gauge.with.needle"

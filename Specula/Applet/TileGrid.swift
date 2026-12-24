@@ -9,14 +9,24 @@ struct TileGrid: View {
     struct Item: Identifiable, Equatable {
         var tile: AppletTile
         var content: TileContent
+        /// Whether the applet has the tab the tile belongs to.
+        var opensTab: Bool
         var id: AppletTile { tile }
     }
 
     let tiles: [Item]
+    let open: (AppletMetric) -> Void
 
     var body: some View {
         LazyVGrid(columns: [GridItem(spacing: 8), GridItem()], spacing: 8) {
-            ForEach(tiles) { TileView(symbol: $0.tile.symbol, title: $0.tile.title, content: $0.content) }
+            ForEach(tiles) { item in
+                Button { open(item.tile.metric) } label: {
+                    TileView(symbol: item.tile.symbol, title: item.tile.title, content: item.content)
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(item.opensTab)
+                .accessibilityRemoveTraits(item.opensTab ? [] : .isButton)
+            }
         }
     }
 }
@@ -49,6 +59,7 @@ private struct TileView: View {
         }
         .padding(8)
         .frame(height: 46)
+        .contentShape(.rect)
         .hoverCard()
         .help(Text(title))
         .accessibilityElement(children: .combine)

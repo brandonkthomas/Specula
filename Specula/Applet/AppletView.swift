@@ -36,8 +36,9 @@ struct AppletView: View {
             let tiles = preferences.appletTiles.visible
             if !tiles.isEmpty {
                 TileGrid(tiles: tiles.map {
-                    TileGrid.Item(tile: $0, content: $0.content(in: snapshot, temperatureUnit: preferences.temperatureUnit))
-                })
+                    TileGrid.Item(tile: $0, content: $0.content(in: snapshot, temperatureUnit: preferences.temperatureUnit),
+                                  opensTab: metrics.contains($0.metric))
+                }) { preferences.selectedMetric = $0 }
             }
             AppletFooter()
         }
