@@ -95,18 +95,23 @@ final class BatterySampler {
             stats.temperature = Double(centi) / 100
         }
 
-        if stats.isPluggedIn,
-           let telemetry = property("PowerTelemetryData") as? [String: Any],
-           let milliwatts = (telemetry["SystemPowerIn"] as? NSNumber)?.doubleValue, milliwatts > 0 {
-            stats.systemPower = milliwatts / 1000
-        } else if let millivolts = integer("Voltage"),
-                  let milliamps = integer("InstantAmperage") ?? integer("Amperage") {
-            stats.systemPower = abs(Double(millivolts) * Double(milliamps)) / 1_000_000
-        }
+        stats.systemPower = Self.systemPower(
+            isPluggedIn: stats.isPluggedIn, telemetry: property("PowerTelemetryData") as? [String: Any],
+            millivolts: integer("Voltage"), milliamps: integer("InstantAmperage") ?? integer("Amperage"))
 
         if stats.condition == "Normal", let failure = integer("PermanentFailureStatus"), failure != 0 {
             stats.condition = "Permanent Failure"
         }
+    }
+
+    /// Watts the Mac itself uses, or zero when unknown. On the adapter neither the power coming in
+    /// (`SystemPowerIn`) nor the battery's current will do: both include what charges the battery.
+    static func systemPower(isPluggedIn: Bool, telemetry: [String: Any]?, millivolts: Int?, milliamps: Int?) -> Double {
+        if isPluggedIn {
+            return max(0, Double((telemetry?["SystemLoad"] as? NSNumber)?.int64Value ?? 0) / 1000)
+        }
+        guard let millivolts, let milliamps else { return 0 }
+        return abs(Double(millivolts) * Double(milliamps)) / 1_000_000
     }
 
     private func property(_ key: String) -> Any? {

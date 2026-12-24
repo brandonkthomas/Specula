@@ -131,6 +131,22 @@ struct ReaderSlotTests {
     }
 }
 
+struct BatterySamplerTests {
+    /// As read on a MacBook Pro with an almost empty battery on a 100 W adapter.
+    @Test func leavesOutWhatChargesTheBattery() {
+        let telemetry: [String: Any] = ["SystemPowerIn": 94_012, "BatteryPower": 83_704, "SystemLoad": 10_308]
+        #expect(BatterySampler.systemPower(isPluggedIn: true, telemetry: telemetry, millivolts: 11_746, milliamps: 7_214) == 10.308)
+    }
+
+    @Test func doesNotTakeTheChargingCurrentForUse() {
+        #expect(BatterySampler.systemPower(isPluggedIn: true, telemetry: nil, millivolts: 11_746, milliamps: 7_214) == 0)
+    }
+
+    @Test func onBatteryUsesWhatTheBatteryGives() {
+        #expect(BatterySampler.systemPower(isPluggedIn: false, telemetry: nil, millivolts: 12_000, milliamps: -1_000) == 12)
+    }
+}
+
 struct CoreClusterTests {
     @Test func usesTheNamesMacOSGives() {
         let clusters = CPUSampler.clusters(levels: 2, name: { ["Super", "Performance"][$0] }, cores: { [6, 12][$0] }, total: 18)
