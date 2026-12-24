@@ -46,7 +46,7 @@ private struct MenuBarSettings: View {
             } header: {
                 Text("Figures")
             } footer: {
-                Text("Drag to change the order. With everything off, Specula shows its own icon.")
+                Text("Drag to reorder. With no figures, Specula will show its own icon.")
             }
         }
         .formStyle(.grouped)
@@ -101,7 +101,7 @@ private struct AppletSettings: View {
                     }
                 }
             } footer: {
-                Text("While the applet is closed, the menu bar updates every 5 seconds to save energy.")
+                Text("While closed, the menu bar updates every 5 seconds.")
             }
         }
         .formStyle(.grouped)

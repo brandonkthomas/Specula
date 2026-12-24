@@ -47,7 +47,7 @@ private struct AlertList: View {
 
     var body: some View {
         if alerts.isEmpty {
-            Text("Specula speaks up when an app keeps the CPU busy, leaks memory, or uses the disk or network heavily.")
+            Text("Specula sends a notification when an app uses excessive resources.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
