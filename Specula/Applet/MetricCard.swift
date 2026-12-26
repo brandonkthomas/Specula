@@ -15,6 +15,7 @@ struct MetricCard: View {
     let recent: RecentHistory
     let appCount: Int
     let includesSystem: Bool
+    let graphScale: GraphScale
     @Binding var range: GraphRange
     let quit: (_ id: AppUsage.ID, _ force: Bool) -> LocalizedStringResource?
 
@@ -28,7 +29,7 @@ struct MetricCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let graph = metric.graph(from: recent, range: range, endingAt: snapshot.date)
+        let graph = metric.graph(from: recent, range: range, scale: graphScale, endingAt: snapshot.date)
         let apps = apps
         // It may have left the list from under the pointer.
         let app = hoveredApp.flatMap { id in apps.contains { $0.id == id } ? id : nil }
@@ -42,7 +43,7 @@ struct MetricCard: View {
                 Unavailable()
                     .frame(height: BarGraph.height)
             } else {
-                BarGraph(metric: metric, data: app.map { metric.graph(ofApp: $0, from: recent, range: range, endingAt: snapshot.date) } ?? graph,
+                BarGraph(metric: metric, data: app.map { metric.graph(ofApp: $0, from: recent, range: range, scale: graphScale, in: snapshot) } ?? graph,
                          isOfApp: app != nil, lens: $lens, range: $range)
                     .overlay(alignment: .bottomTrailing) {
                         if isHovered, lens == nil, query == nil {

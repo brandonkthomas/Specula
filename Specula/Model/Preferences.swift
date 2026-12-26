@@ -79,6 +79,7 @@ final class Preferences {
     var updateInterval: UpdateInterval { didSet { defaults.set(updateInterval.rawValue, forKey: "updateInterval") } }
     var temperatureUnit: TemperatureUnit { didSet { defaults.set(temperatureUnit.rawValue, forKey: "temperatureUnit") } }
     var graphRange: GraphRange { didSet { defaults.set(graphRange.rawValue, forKey: "applet.graphRange") } }
+    var graphScale: GraphScale { didSet { defaults.set(graphScale.rawValue, forKey: "graphScale") } }
     /// The metric last looked at in the applet.
     var selectedMetric: AppletMetric { didSet { defaults.set(selectedMetric.rawValue, forKey: "applet.selected") } }
 
@@ -111,6 +112,7 @@ final class Preferences {
         updateInterval = UpdateInterval(rawValue: defaults.integer(forKey: "updateInterval")) ?? .two
         temperatureUnit = defaults.string(forKey: "temperatureUnit").flatMap(TemperatureUnit.init) ?? .preferred
         graphRange = GraphRange(rawValue: defaults.integer(forKey: "applet.graphRange")) ?? .fiveMinutes
+        graphScale = defaults.string(forKey: "graphScale").flatMap(GraphScale.init) ?? .highest
         selectedMetric = defaults.string(forKey: "applet.selected").flatMap(AppletMetric.init) ?? .cpu
     }
 }

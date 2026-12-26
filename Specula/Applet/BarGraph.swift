@@ -81,7 +81,7 @@ struct GraphButtonLabel: View {
     }
 }
 
-/// The highest bar of one side, which is also what gives the graph its scale.
+/// The highest bar of one side, which is also what gives the graph its scale unless that is fixed.
 private struct PeakBadge: View {
     let text: String?
     let name: LocalizedStringResource?

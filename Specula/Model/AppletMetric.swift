@@ -147,9 +147,9 @@ enum AppletMetric: String, CaseIterable, Identifiable {
     // MARK: - Graph
 
     /// The value a bar of full height stands for, at least.
-    var minimumScale: Double {
+    func minimumScale(_ scale: GraphScale) -> Double {
         switch self {
-        case .cpu, .gpu: 0.1
+        case .cpu, .gpu: scale == .full ? 1 : 0.1
         case .memory: 1
         case .network, .disk: 10_000
         case .energy: 5
@@ -164,7 +164,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    func graph(from recent: RecentHistory, range: GraphRange, endingAt date: Date) -> GraphData {
+    func graph(from recent: RecentHistory, range: GraphRange, scale: GraphScale, endingAt date: Date) -> GraphData {
         func averages(_ figure: RecentFigure) -> [Double?] {
             recent.averages(of: figure, count: GraphRange.barCount, width: range.barWidth, endingAt: date)
         }
@@ -178,17 +178,19 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         case .gpu: primary = averages(.gpu)
         case .energy: primary = averages(.power)
         }
-        return GraphData(primary: primary, secondary: secondary, minimumScale: minimumScale)
+        return GraphData(primary: primary, secondary: secondary, minimumScale: minimumScale(scale))
     }
 
     /// The same for one app, in the units of the app list.
-    func graph(ofApp id: AppUsage.ID, from recent: RecentHistory, range: GraphRange, endingAt date: Date) -> GraphData {
+    func graph(ofApp id: AppUsage.ID, from recent: RecentHistory, range: GraphRange, scale: GraphScale, in snapshot: SystemSnapshot) -> GraphData {
         func history(_ value: (AppUsage) -> Double) -> [Double?] {
-            recent.apps.history(of: id, count: GraphRange.barCount, width: range.barWidth, endingAt: date, value: value)
+            recent.apps.history(of: id, count: GraphRange.barCount, width: range.barWidth, endingAt: snapshot.date, value: value)
         }
         let minimumScale: Double = switch self {
-        case .cpu, .gpu: 10
-        case .memory: 100 * 1_048_576
+        // Of one core each, so all of the Mac is more than 100%.
+        case .cpu: scale == .full ? 100 * Double(max(1, snapshot.cpu.logicalCores)) : 10
+        case .gpu: scale == .full ? 100 : 10
+        case .memory: scale == .full ? Double(max(1, snapshot.memory.total)) : 100 * 1_048_576
         case .network, .disk: 10_000
         case .energy: 0.5
         }

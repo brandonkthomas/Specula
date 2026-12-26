@@ -40,6 +40,13 @@ struct GeneralSettings: View {
                 } footer: {
                     Text("While closed, the menu bar updates every 5 seconds.")
                 }
+                Section {
+                    Picker("Graph maximum", selection: $preferences.graphScale) {
+                        ForEach(GraphScale.allCases) { Text($0.title).tag($0) }
+                    }
+                } footer: {
+                    Text("Applies to CPU and GPU. Memory is always out of 100%.")
+                }
             }
             .formStyle(.grouped)
             .fixedSize(horizontal: false, vertical: true)

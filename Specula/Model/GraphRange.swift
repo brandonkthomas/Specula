@@ -2,7 +2,7 @@
 //  GraphRange.swift
 //  Specula
 //
-//  How far back the graph reaches, and what its bars stand for.
+//  How far back the graph reaches, what its bars stand for, and how high they go.
 //
 
 import Foundation
@@ -28,5 +28,19 @@ enum GraphRange: Int, CaseIterable, Identifiable {
         let newest = (date.timeIntervalSinceReferenceDate / barWidth).rounded(.down)
         func start(_ bar: Int) -> Date { Date(timeIntervalSinceReferenceDate: (newest - Double(Self.barCount - 1 - bar)) * barWidth) }
         return start(bars.lowerBound)..<start(bars.upperBound + 1)
+    }
+}
+
+/// What the top of a graph stands for. Rates and watts have no 100%, so those always go by the highest value.
+enum GraphScale: String, CaseIterable, Identifiable {
+    case highest, full
+
+    var id: Self { self }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .highest: "Highest value"
+        case .full: "100%"
+        }
     }
 }

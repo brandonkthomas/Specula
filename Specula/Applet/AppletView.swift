@@ -28,6 +28,7 @@ struct AppletView: View {
                 }
                 MetricCard(metric: metric, snapshot: snapshot, recent: model.recent,
                            appCount: preferences.appCount, includesSystem: preferences.showsSystem,
+                           graphScale: preferences.graphScale,
                            range: $preferences.graphRange, quit: model.quit)
             }
             if preferences.showsAlerts {

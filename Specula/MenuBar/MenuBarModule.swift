@@ -85,15 +85,15 @@ enum MenuBarModule: String, CaseIterable, Identifiable {
     }
 
     /// The last minutes as fractions of full height, oldest first.
-    func graph(from recent: RecentHistory, endingAt date: Date) -> [Double] {
+    func graph(from recent: RecentHistory, scale: GraphScale, endingAt date: Date) -> [Double] {
         let count = MenuBarItem.graphCount
         if let metric {
-            let data = metric.graph(from: recent, range: .fiveMinutes, endingAt: date)
+            let data = metric.graph(from: recent, range: .fiveMinutes, scale: scale, endingAt: date)
             let secondary = data.secondary ?? Array(repeating: nil, count: data.primary.count)
             // Both sides in one bar here, so the scale is that of the sums.
             let sums = zip(data.primary, secondary).suffix(count).map { ($0 ?? 0) + ($1 ?? 0) }
-            let scale = max(metric.minimumScale, sums.max() ?? 0)
-            return sums.map { $0 / scale }
+            let top = max(metric.minimumScale(scale), sums.max() ?? 0)
+            return sums.map { $0 / top }
         }
         // From cool to as hot as these chips get.
         return recent.averages(of: .temperature, count: count, width: GraphRange.fiveMinutes.barWidth, endingAt: date).map { value in
@@ -123,7 +123,7 @@ struct MenuBarItem: Identifiable, Equatable {
                 module: module, style: style,
                 value: module.value(in: snapshot, temperatureUnit: preferences.temperatureUnit) ?? "–",
                 levels: style == .bar ? rounded(module.levels(in: snapshot)) : [],
-                graph: style == .graph ? rounded(module.graph(from: recent, endingAt: snapshot.date)) : [])
+                graph: style == .graph ? rounded(module.graph(from: recent, scale: preferences.graphScale, endingAt: snapshot.date)) : [])
         }
     }
 }
