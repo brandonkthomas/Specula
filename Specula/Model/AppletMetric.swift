@@ -39,7 +39,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         switch self {
         case .cpu: .blue
         case .memory: .green
-        case .network: .purple
+        case .network: .teal
         case .disk: .orange
         case .gpu: .pink
         case .energy: .yellow
@@ -50,7 +50,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
     var secondaryColor: Color {
         switch self {
         case .cpu: .cyan
-        case .network: .blue
+        case .network: .yellow
         case .disk: .teal
         case .memory, .gpu, .energy: color
         }
