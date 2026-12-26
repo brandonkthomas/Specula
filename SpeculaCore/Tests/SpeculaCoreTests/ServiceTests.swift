@@ -120,33 +120,163 @@ struct HistoryStoreTests {
 struct AlertEngineTests {
     private final class Box: @unchecked Sendable { var alerts: [AppAlert] = [] }
 
-    private func run(_ settings: AlertSettings = AlertSettings(), minutes: Int, _ sample: (TimeInterval) -> SystemSnapshot) -> [AppAlert] {
+    /// A whole minute, so that windows are easy to count.
+    private static let start: TimeInterval = 1_000_020
+    private static let megabyte = 1_048_576.0
+
+    /// One process of an app. Times are minutes since the start of the test.
+    private struct Tool {
+        var pid: Int32 = 99_999
+        var launched = -600.0
+        var quits = Double.infinity
+        var cpu: (Double) -> Double = { _ in 0 }
+        var megabytes: (Double) -> Double = { _ in 200 }
+        var writes: (Double) -> Double = { _ in 0 }
+    }
+
+    private func run(_ settings: AlertSettings = AlertSettings(), minutes: Double, asleep: Range<Double>? = nil, isSystem: Bool = false,
+                     pressure: (Double) -> MemoryPressure = { _ in .normal }, _ tools: Tool...) -> [AppAlert] {
         let box = Box()
         let engine = AlertEngine(settings: settings) { box.alerts.append($0) }
-        for second in stride(from: 0, to: minutes * 60, by: 5) { engine.evaluate(sample(1_000_000 + TimeInterval(second))) }
+        for second in stride(from: 0, to: minutes * 60, by: 5) {
+            let minute = second / 60
+            if asleep?.contains(minute) == true { continue }
+            var snapshot = SystemSnapshot()
+            snapshot.date = Date(timeIntervalSince1970: Self.start + second)
+            snapshot.memory.pressure = pressure(minute)
+            let processes = tools.filter { $0.launched <= minute && minute < $0.quits }.map { tool in
+                ProcessSample(pid: tool.pid, name: "tool\(tool.pid)", startTime: Date(timeIntervalSince1970: Self.start + tool.launched * 60),
+                              cpuPercent: tool.cpu(minute), memory: UInt64(tool.megabytes(minute) * Self.megabyte),
+                              diskWriteRate: tool.writes(minute) * Self.megabyte, detail: .full)
+            }
+            if !processes.isEmpty {
+                snapshot.apps = [AppGroup(id: "app", name: "App", bundlePath: nil, bundleIdentifier: nil, isSystem: isSystem, processes: processes)]
+            }
+            engine.evaluate(snapshot)
+        }
         return box.alerts
     }
 
-    @Test func reportsSustainedCPUOnce() {
-        let alerts = run(minutes: 30) { snapshot(at: $0, cpu: 95) }
-        #expect(alerts.count == 1)
-        #expect(alerts.first?.metric == .cpu)
+    private func minute(of alert: AppAlert?) -> Double? { alert.map { ($0.date.timeIntervalSince1970 - Self.start) / 60 } }
+
+    // MARK: CPU, disk, network
+
+    @Test func reportsABusyStretchOnceHoweverLongItLasts() {
+        let alerts = run(minutes: 200, Tool(cpu: { _ in 95 }))
+        #expect(alerts.map(\.metric) == [.cpu])
+        #expect(alerts.first?.body == "High CPU: 95% for 10 min")
+        #expect(minute(of: alerts.first).map { $0 <= 11 } == true)
     }
 
-    @Test func ignoresAShortBurst() {
-        #expect(run(minutes: 30) { snapshot(at: $0, cpu: $0 < 1_000_060 ? 400 : 1) }.isEmpty)
+    @Test func aBurstIsNotAStretch() {
+        // 3 minutes at 400% average 120% over 10.
+        #expect(run(minutes: 60, Tool(cpu: { $0 < 3 ? 400 : 1 })).isEmpty)
+        // Busy half of the time.
+        #expect(run(minutes: 60, Tool(cpu: { Int($0) % 2 == 0 ? 400 : 1 })).isEmpty)
     }
 
-    @Test func reportsAMemoryLeakButNotALargeSteadyApp() {
-        #expect(run(minutes: 60) { snapshot(at: $0, memory: 8 << 30) }.isEmpty)
-        let alerts = run(minutes: 60) { snapshot(at: $0, memory: UInt64(1 << 30) + UInt64(($0 - 1_000_000) * 1_000_000)) }
-        #expect(alerts.first?.metric == .memory)
+    @Test func oneQuietMinuteDoesNotHideAStretch() {
+        #expect(run(minutes: 12, Tool(cpu: { Int($0) == 5 ? 0 : 95 })).count == 1)
+    }
+
+    @Test func reportsTheNextStretchAfterAnHour() {
+        // From 0 to 20, 40 to 60 (too soon) and 90 to 120.
+        let alerts = run(minutes: 130, Tool(cpu: { (0..<20).contains($0) || (40..<60).contains($0) || (90..<120).contains($0) ? 95 : 1 }))
+        #expect(alerts.count == 2)
+        #expect(minute(of: alerts.last).map { (99...101).contains($0) } == true)
+    }
+
+    @Test func aStretchDoesNotReachAcrossSleep() {
+        #expect(run(minutes: 80, asleep: 6..<72, Tool(cpu: { _ in 95 })).isEmpty)
+    }
+
+    @Test func reportsSustainedWritesButNotACopy() {
+        #expect(run(minutes: 8, Tool(writes: { _ in 80 })).map(\.metric) == [.disk])
+        #expect(run(minutes: 20, Tool(writes: { $0 < 2 ? 1_000 : 0 })).isEmpty)
+    }
+
+    @Test func leavesMacOSAloneExceptForLeaks() {
+        #expect(run(minutes: 60, isSystem: true, Tool(cpu: { _ in 300 }, writes: { _ in 300 })).isEmpty)
+        let alerts = run(minutes: 60, isSystem: true, Tool(megabytes: { 200 + 50 * $0 }))
+        #expect(alerts.map(\.title) == ["tool99999"])
+    }
+
+    // MARK: Memory
+
+    @Test func reportsALeak() {
+        let alerts = run(minutes: 60, Tool(megabytes: { 1_000 + 50 * $0 }))
+        #expect(alerts.map(\.metric) == [.memory])
+        #expect(alerts.first?.body.hasPrefix("Memory growing: +1.42 GB in 30 min") == true, "\(alerts.map(\.body))")
+    }
+
+    @Test func openingAnAppWhoseHelperRanForDaysIsNoLeak() {
+        // Xcode: a 15 MB preview extension from last week, then the app itself.
+        let helper = Tool(pid: 1, launched: -8_000, megabytes: { _ in 15 })
+        let app = Tool(pid: 2, launched: 45, megabytes: { min(1_300, 200 + ($0 - 45) * 400) })
+        #expect(run(minutes: 180, helper, app).isEmpty)
+    }
+
+    @Test func loadingIsNoLeak() {
+        // Fills up over its first quarter of an hour, watched from the start or from halfway.
+        #expect(run(minutes: 120, Tool(launched: 0, megabytes: { min(6_000, 200 + $0 * 400) })).isEmpty)
+        #expect(run(minutes: 120, Tool(launched: -7, megabytes: { min(6_000, 200 + ($0 + 7) * 400) })).isEmpty)
+    }
+
+    @Test func openingAProjectIsNoLeak() {
+        #expect(run(minutes: 180, Tool(megabytes: { $0 < 90 ? 500 : min(4_000, 500 + ($0 - 90) * 700) })).isEmpty)
+    }
+
+    @Test func memoryThatIsGivenBackIsNoLeak() {
+        // Fills up by 2 GB and is cleaned up every 7 minutes.
+        #expect(run(minutes: 180, Tool(megabytes: { 500 + 290 * $0.truncatingRemainder(dividingBy: 7) })).isEmpty)
+    }
+
+    @Test func moreProcessesAreNoLeak() {
+        // A browser with a new 300 MB tab every 5 minutes.
+        let box = Box()
+        let engine = AlertEngine { box.alerts.append($0) }
+        for second in stride(from: 0.0, to: 7_200, by: 5) {
+            var snapshot = SystemSnapshot()
+            snapshot.date = Date(timeIntervalSince1970: Self.start + second)
+            snapshot.apps = [AppGroup(id: "app", name: "App", bundlePath: nil, bundleIdentifier: nil, isSystem: false, processes: (0...Int(second / 300)).map {
+                ProcessSample(pid: Int32($0 + 10), name: "tab", startTime: Date(timeIntervalSince1970: Self.start + Double($0) * 300),
+                              memory: 300 << 20, detail: .full)
+            })]
+            engine.evaluate(snapshot)
+        }
+        #expect(box.alerts.isEmpty)
+    }
+
+    @Test func aLargeProcessMayGrowALittle() {
+        #expect(run(minutes: 120, Tool(megabytes: { _ in 8_000 })).isEmpty)
+        // 1.2 GB in half an hour, of 30 GB.
+        #expect(run(minutes: 60, Tool(megabytes: { 30_000 + 40 * $0 })).isEmpty)
+    }
+
+    @Test func aLeakIsReportedAgainOnlyAfterGrowingAsMuchAgain() {
+        // Leaks for 45 minutes and then holds on to it.
+        #expect(run(minutes: 300, Tool(megabytes: { 1_000 + 50 * min(45, $0) })).count == 1)
+        #expect(run(minutes: 150, Tool(megabytes: { 1_000 + 60 * $0 })).count == 2)
+    }
+
+    @Test func aLaterProcessWithTheSameNumberStartsOver() {
+        let first = Tool(quits: 25, megabytes: { 1_000 + 50 * $0 })
+        let second = Tool(launched: 25, megabytes: { 1_000 + 50 * $0 })
+        #expect(run(minutes: 50, first, second).isEmpty)
+    }
+
+    // MARK: The whole Mac
+
+    @Test func reportsLowMemoryButNotAcrossSleep() {
+        #expect(run(minutes: 5, pressure: { _ in .critical }, Tool()).map(\.appID) == [AlertEngine.systemAppID])
+        #expect(run(minutes: 61, asleep: 1..<60, pressure: { _ in .critical }, Tool()).isEmpty)
+        #expect(run(minutes: 10, pressure: { Int($0) % 2 == 0 ? .critical : .normal }, Tool()).isEmpty)
     }
 
     @Test func staysQuietWhenTurnedOff() {
         var settings = AlertSettings()
         settings.enabled = false
-        #expect(run(settings, minutes: 30) { snapshot(at: $0, cpu: 95) }.isEmpty)
+        #expect(run(settings, minutes: 60, Tool(cpu: { _ in 95 }, megabytes: { 1_000 + 50 * $0 })).isEmpty)
     }
 }
 
