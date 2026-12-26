@@ -20,6 +20,9 @@ extension AppModel {
         snapshot.gpu.name = "Apple M5 Pro"
         snapshot.network.interfaceKind = "Wi-Fi"
         snapshot.sensors.cpuTemperature = 46
+        snapshot.sensors.gpuTemperature = 41
+        snapshot.memory.swapUsed = 1_288_490_189
+        snapshot.disk.volumes = [VolumeInfo(name: "Macintosh HD", path: "/", total: 994_662_584_320, free: 460_000_000_000, isInternal: true, isRoot: true)]
         snapshot.battery.isPresent = true
         snapshot.battery.charge = 0.54
         snapshot.battery.chargePower = 42.5

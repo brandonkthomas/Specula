@@ -102,7 +102,7 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    /// One line of context under the headline.
+    /// One line of context under the name.
     func detail(in snapshot: SystemSnapshot) -> String {
         switch self {
         case .cpu:
@@ -113,6 +113,32 @@ enum AppletMetric: String, CaseIterable, Identifiable {
         case .gpu: snapshot.gpu.name
         case .energy: snapshot.battery.isPresent ? Format.percent(snapshot.battery.charge) : ""
         }
+    }
+
+    /// One line of context under the headline figure. `transferred` is what the graph adds up to, in bytes.
+    func secondaryDetail(in snapshot: SystemSnapshot, transferred: Double, range: GraphRange, temperatureUnit: TemperatureUnit) -> String {
+        func temperature(_ celsius: Double?) -> String {
+            guard snapshot.status(of: .sensors) == .working, let celsius else { return "" }
+            return Format.temperature(celsius, in: temperatureUnit)
+        }
+        return switch self {
+        case .cpu: temperature(snapshot.sensors.cpuTemperature)
+        case .gpu: temperature(snapshot.sensors.gpuTemperature)
+        case .memory:
+            snapshot.memory.swapUsed == 0 ? String(localized: "No swap") : String(localized: "\(Format.bytes(snapshot.memory.swapUsed)) swap")
+        case .network: String(localized: "\(Format.storage(UInt64(transferred))) in \(range.rawValue) min")
+        case .disk:
+            snapshot.disk.rootVolume.map { String(localized: "\(Format.storage($0.used)) used, \(Format.storage($0.free)) free") } ?? ""
+        case .energy: batteryDetail(snapshot.battery)
+        }
+    }
+
+    private func batteryDetail(_ battery: BatteryStats) -> String {
+        guard battery.isPresent else { return "" }
+        if battery.chargePower >= 0.05 { return String(localized: "Charging at \(Format.watts(battery.chargePower))") }
+        if battery.isPluggedIn { return battery.isFullyCharged ? String(localized: "Fully charged") : String(localized: "Not charging") }
+        guard let left = battery.timeRemaining else { return String(localized: "On battery") }
+        return String(localized: "\(Duration.seconds(left).formatted(.units(allowed: [.hours, .minutes], width: .narrow))) left")
     }
 
     // MARK: - Per app
@@ -236,6 +262,15 @@ struct GraphData: Equatable {
         let first = Self.values(primary, in: bars), second = secondary.map { Self.values($0, in: bars) } ?? []
         guard !first.isEmpty else { return nil }
         return first.reduce(0, +) / Double(first.count) + (second.isEmpty ? 0 : second.reduce(0, +) / Double(second.count))
+    }
+
+    /// What rates add up to over the bars, the last of which may still be going on.
+    func total(in bars: ClosedRange<Int>, range: GraphRange, endingAt date: Date) -> Double {
+        bars.reduce(0) { sum, bar in
+            let interval = range.interval(of: bar...bar, endingAt: date)
+            let seconds = min(interval.upperBound, date).timeIntervalSince(interval.lowerBound)
+            return sum + ((primary[bar] ?? 0) + (secondary?[bar] ?? 0)) * seconds
+        }
     }
 
     private static func values(_ values: [Double?], in bars: ClosedRange<Int>?) -> [Double] {

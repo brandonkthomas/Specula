@@ -261,6 +261,15 @@ public struct VolumeInfo: Hashable, Sendable {
     public var isInternal: Bool
     public var isRoot: Bool
     public var used: UInt64 { total > free ? total - free : 0 }
+
+    public init(name: String, path: String, total: UInt64, free: UInt64, isInternal: Bool, isRoot: Bool) {
+        self.name = name
+        self.path = path
+        self.total = total
+        self.free = free
+        self.isInternal = isInternal
+        self.isRoot = isRoot
+    }
 }
 
 public struct DiskStats: Hashable, Sendable {

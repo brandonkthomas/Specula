@@ -16,6 +16,7 @@ struct MetricCard: View {
     let appCount: Int
     let includesSystem: Bool
     let graphScale: GraphScale
+    let temperatureUnit: TemperatureUnit
     @Binding var range: GraphRange
     let quit: (_ id: AppUsage.ID, _ force: Bool) -> LocalizedStringResource?
 
@@ -35,9 +36,12 @@ struct MetricCard: View {
         let app = hoveredApp.flatMap { id in apps.contains { $0.id == id } ? id : nil }
         VStack(spacing: 8) {
             if let lens {
-                MetricHeadline(title: metric.title, value: graph.average(in: lens).map(metric.graphValue), detail: intervalText(of: lens))
+                MetricHeadline(title: metric.title, detail: intervalText(of: lens),
+                               value: graph.average(in: lens).map(metric.graphValue), valueDetail: averageDetail(of: graph, in: lens))
             } else {
-                MetricHeadline(title: metric.title, value: metric.value(in: snapshot), detail: metric.detail(in: snapshot))
+                let transferred = graph.total(in: 0...GraphRange.barCount - 1, range: range, endingAt: snapshot.date)
+                MetricHeadline(title: metric.title, detail: metric.detail(in: snapshot), value: metric.value(in: snapshot),
+                               valueDetail: metric.secondaryDetail(in: snapshot, transferred: transferred, range: range, temperatureUnit: temperatureUnit))
             }
             if metric.systemStatus(in: snapshot).isBroken {
                 Unavailable()
@@ -128,6 +132,20 @@ struct MetricCard: View {
         return quitting.order.compactMap { byID[$0] }
     }
 
+    /// What goes with the average under the lens.
+    private func averageDetail(of graph: GraphData, in bars: ClosedRange<Int>) -> String {
+        switch metric {
+        case .network, .disk:
+            return String(localized: "\(Format.storage(UInt64(graph.total(in: bars, range: range, endingAt: snapshot.date)))) in total")
+        case .cpu:
+            let temperatures = recent.averages(of: .temperature, count: GraphRange.barCount, width: range.barWidth, endingAt: snapshot.date)[bars]
+                .compactMap { $0 }
+            guard !temperatures.isEmpty else { return "" }
+            return Format.temperature(temperatures.reduce(0, +) / Double(temperatures.count), in: temperatureUnit)
+        case .memory, .gpu, .energy: return String(localized: "Average")
+        }
+    }
+
     /// "10:44:10 – 10:44:40 PM"; without the seconds where bars are minutes wide.
     private func intervalText(of bars: ClosedRange<Int>) -> String {
         let interval = range.interval(of: bars, endingAt: snapshot.date)
@@ -136,30 +154,37 @@ struct MetricCard: View {
     }
 }
 
+/// What the card is about on the left, the figure on the right, each with a line of context.
 private struct MetricHeadline: View {
     let title: LocalizedStringResource
-    let value: String?
     let detail: String
+    let value: String?
+    let valueDetail: String
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 1) {
+        VStack(spacing: 1) {
+            HStack {
                 Text(title)
-                    .font(.headline)
-                Text(detail)
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Spacer()
+                Text(value ?? "–").monospacedDigit()
             }
-            Spacer()
-            Text(value ?? "–")
-                .font(.title2.weight(.semibold))
-                .monospacedDigit()
+            .font(.headline)
+            HStack {
+                // Keeps the line where there is nothing to say.
+                Text(detail.isEmpty ? " " : detail)
+                Spacer()
+                Text(valueDetail).layoutPriority(1)
+            }
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
         // As far from the graph as from the edge of the card.
         .padding(.bottom, 4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue([value, valueDetail, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 
