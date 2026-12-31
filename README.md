@@ -27,6 +27,8 @@ Requires macOS 26.
 
 Original foundation: [OpenActivity](https://github.com/Ffinnis/OpenActivity) by Roman Potapov (MIT, see [`LICENSE`](LICENSE))
 
+UI inspiration: [Little Snitch 7](https://obdev.at/products/littlesnitch/index.html) by Objective Development
+
 ### Feature Highlights
 
 - **Six metrics**: CPU, memory, network, disk, GPU and energy, each with a graph and its top apps.
