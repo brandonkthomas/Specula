@@ -65,9 +65,17 @@ private struct AppHeader: View {
                 .resizable()
                 .frame(width: 64, height: 64)
                 .accessibilityHidden(true)
-            Text("Specula \(info("CFBundleShortVersionString")) (\(info("CFBundleVersion")))",
-                 comment: "App name, version number and build number")
-                .font(.title3.weight(.semibold))
+            VStack {
+                Text("Specula",
+                     comment: "App name")
+                    .font(.title3.weight(.semibold))
+                Text("v\(info("CFBundleShortVersionString")) (\(info("CFBundleVersion")))",
+                     comment: "Version number and build number")
+                    .font(.caption)
+                Text("by @brandonkthomas & Claude",
+                     comment: "Authors")
+                    .font(.caption)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 16)
