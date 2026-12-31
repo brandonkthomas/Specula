@@ -10,11 +10,15 @@ struct BarGraph: View {
     let data: GraphData
     /// Whether the data is one app's rather than the whole Mac's.
     let isOfApp: Bool
-    /// The bars picked out by the pointer.
-    @Binding var lens: ClosedRange<Int>?
+    /// When the graph ends.
+    let date: Date
+    @Binding var lens: GraphLens?
     @Binding var range: GraphRange
 
     @State private var isHovered = false
+    @State private var isAtBinoculars = false
+    /// The time of the bar where the drag began.
+    @GestureState private var dragStart: Range<Date>?
 
     static let height: CGFloat = 130
     private static let lensWidth = 3
@@ -22,20 +26,29 @@ struct BarGraph: View {
     static let captionHeight: CGFloat = 18
 
     var body: some View {
+        let bars = lens?.bars(in: range, endingAt: date)
         VStack(spacing: 0) {
             GeometryReader { geometry in
-                Bars(data: data, color: metric.color, secondaryColor: metric.secondaryColor, lens: lens)
+                Bars(data: data, color: metric.color, secondaryColor: metric.secondaryColor, lens: bars)
                     .overlay(alignment: .topLeading) {
-                        PeakBadge(text: data.primaryPeak(in: lens).map(text), name: legend?.primary, color: metric.color)
+                        PeakBadge(text: data.primaryPeak(in: bars).map(text), name: legend?.primary, color: metric.color)
                     }
                     .overlay(alignment: .bottomLeading) {
-                        PeakBadge(text: data.secondaryPeak(in: lens).map(text), name: legend?.secondary, color: metric.secondaryColor)
+                        PeakBadge(text: data.secondaryPeak(in: bars).map(text), name: legend?.secondary, color: metric.secondaryColor)
                     }
                     .overlay(alignment: .topTrailing) {
-                        if isHovered, lens == nil { GraphButtonLabel(symbol: "binoculars").accessibilityHidden(true) }
+                        if lens?.isHeld == true {
+                            Button { lens = nil } label: { GraphButtonLabel(symbol: "xmark") }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Clear selection")
+                        } else if isHovered, lens == nil {
+                            GraphButtonLabel(symbol: "binoculars").accessibilityHidden(true)
+                        }
                     }
                     .contentShape(.rect)
                     .onContinuousHover { track($0, in: geometry.size) }
+                    .gesture(drag(in: geometry.size))
+                    .onTapGesture { if lens?.isHeld == true { lens = nil } }
             }
             RangePicker(range: $range)
                 .frame(height: Self.captionHeight, alignment: .bottom)
@@ -53,15 +66,47 @@ struct BarGraph: View {
     private func track(_ phase: HoverPhase, in size: CGSize) {
         guard case .active(let location) = phase else {
             isHovered = false
-            lens = nil
+            isAtBinoculars = false
+            if lens?.isHeld == false { lens = nil }
             return
         }
         isHovered = true
-        guard lens != nil || location.x >= size.width - GraphButtonLabel.size && location.y <= GraphButtonLabel.size else { return }
-        let bar = Int(location.x / size.width * CGFloat(GraphRange.barCount))
-        let first = min(max(0, bar - Self.lensWidth / 2), GraphRange.barCount - Self.lensWidth)
-        let bars = first...first + Self.lensWidth - 1
-        if lens != bars { lens = bars }
+        // Closing a held lens leaves the pointer where the binoculars appear; that alone must not start another.
+        let wasAtBinoculars = isAtBinoculars
+        isAtBinoculars = location.x >= size.width - GraphButtonLabel.size && location.y <= GraphButtonLabel.size
+        switch lens {
+        case .held: return
+        case nil: guard isAtBinoculars, !wasAtBinoculars else { return }
+        case .following: break
+        }
+        let first = min(max(0, bar(at: location, in: size) - Self.lensWidth / 2), GraphRange.barCount - Self.lensWidth)
+        show(.following(first...first + Self.lensWidth - 1))
+    }
+
+    /// Dragging spans the lens from the bar where it began to the one under the pointer, and leaves it there.
+    private func drag(in size: CGSize) -> some Gesture {
+        func time(at location: CGPoint) -> Range<Date> {
+            let bar = bar(at: location, in: size)
+            return range.interval(of: bar...bar, endingAt: date)
+        }
+        return DragGesture(minimumDistance: 3)
+            .updating($dragStart) { drag, start, _ in
+                // The bars may move on during the drag.
+                if start == nil { start = time(at: drag.startLocation) }
+            }
+            .onChanged { drag in
+                let start = dragStart ?? time(at: drag.startLocation), end = time(at: drag.location)
+                show(.held(min(start.lowerBound, end.lowerBound)..<max(start.upperBound, end.upperBound)))
+            }
+    }
+
+    private func show(_ lens: GraphLens) {
+        if self.lens != lens { self.lens = lens }
+    }
+
+    /// The nearest bar, for a location beside the graph.
+    private func bar(at location: CGPoint, in size: CGSize) -> Int {
+        min(max(0, Int(location.x / size.width * CGFloat(GraphRange.barCount))), GraphRange.barCount - 1)
     }
 }
 

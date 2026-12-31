@@ -20,8 +20,7 @@ struct MetricCard: View {
     @Binding var range: GraphRange
     let quit: (_ id: AppUsage.ID, _ force: Bool) -> LocalizedStringResource?
 
-    /// The bars under the lens, while there is one.
-    @State private var lens: ClosedRange<Int>?
+    @State private var lens: GraphLens?
     /// What is being searched for; nil while not searching.
     @State private var query: String?
     @State private var isHovered = false
@@ -31,13 +30,14 @@ struct MetricCard: View {
 
     var body: some View {
         let graph = metric.graph(from: recent, range: range, scale: graphScale, endingAt: snapshot.date)
-        let apps = apps
+        let bars = lens?.bars(in: range, endingAt: snapshot.date)
+        let apps = apps(in: bars)
         // It may have left the list from under the pointer.
         let app = hoveredApp.flatMap { id in apps.contains { $0.id == id } ? id : nil }
         VStack(spacing: 8) {
-            if let lens {
-                MetricHeadline(title: metric.title, detail: intervalText(of: lens),
-                               value: graph.average(in: lens).map(metric.graphValue), valueDetail: averageDetail(of: graph, in: lens))
+            if let bars {
+                MetricHeadline(title: metric.title, detail: intervalText(of: bars),
+                               value: graph.average(in: bars).map(metric.graphValue), valueDetail: averageDetail(of: graph, in: bars))
             } else {
                 let transferred = graph.total(in: 0...GraphRange.barCount - 1, range: range, endingAt: snapshot.date)
                 MetricHeadline(title: metric.title, detail: metric.detail(in: snapshot), value: metric.value(in: snapshot),
@@ -48,9 +48,9 @@ struct MetricCard: View {
                     .frame(height: BarGraph.height)
             } else {
                 BarGraph(metric: metric, data: app.map { metric.graph(ofApp: $0, from: recent, range: range, scale: graphScale, in: snapshot) } ?? graph,
-                         isOfApp: app != nil, lens: $lens, range: $range)
+                         isOfApp: app != nil, date: snapshot.date, lens: $lens, range: $range)
                     .overlay(alignment: .bottomTrailing) {
-                        if isHovered, lens == nil, query == nil {
+                        if isHovered, lens?.isHeld != false, query == nil {
                             SearchButton { query = "" }
                                 .padding(.bottom, BarGraph.captionHeight)
                         }
@@ -82,6 +82,8 @@ struct MetricCard: View {
         .onHover { isHovered = $0 }
         .background(TypingCatcher(onText: { query = (query ?? "") + $0 }, onEscape: cancel))
         .onChange(of: metric) { quitting = nil }
+        // A held lens has moved out of the graph along with its bars.
+        .onChange(of: bars == nil) { if $1 { lens = nil } }
         .onChange(of: query) { quitting = nil }
         // The app may quit by itself while the question stands.
         .onChange(of: quitting.map { snapshot.group(of: $0.id) == nil }) { if $1 == true { quitting = nil } }
@@ -102,16 +104,20 @@ struct MetricCard: View {
             quitting = nil
             return true
         }
-        guard query != nil else { return false }
-        query = nil
+        if query != nil {
+            query = nil
+            return true
+        }
+        guard lens?.isHeld == true else { return false }
+        lens = nil
         return true
     }
 
     /// Busiest first: the top few, or when searching every match, busy or not.
-    private var apps: [AppUsage] {
+    private func apps(in bars: ClosedRange<Int>?) -> [AppUsage] {
         // macOS as a whole says little about a moment in the past, and can't be searched.
         let isSplit = query != nil
-        var usages = lens.map { bars in
+        var usages = bars.map { bars in
             let interval = range.interval(of: bars, endingAt: snapshot.date)
             return recent.apps.usages(from: interval.lowerBound, to: interval.upperBound, splittingMacOS: true)
         }

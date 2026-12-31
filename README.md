@@ -30,7 +30,7 @@ Original foundation: [OpenActivity](https://github.com/Ffinnis/OpenActivity) by 
 ### Feature Highlights
 
 - **Six metrics**: CPU, memory, network, disk, GPU and energy, each with a graph and its top apps.
-- **History**: graphs cover the last 1, 5, 15, 30 or 60 minutes. Hover over one to see the figures and top apps at that time.
+- **History**: graphs cover the last 1, 5, 15, 30 or 60 minutes. Point at the binoculars on one to see the figures and top apps at a given time, or drag across it to pick a longer stretch, which stays until you press Escape or click the graph.
 - **Menu bar**: choose which figures to show, their order, and a style for each: icon, name, value, bar or graph.
 - **Search**: open the window and type to find an app.
 - **Quit**: quit or force quit an app from its row.
